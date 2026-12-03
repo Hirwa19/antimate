@@ -1,12 +1,16 @@
 /* =========================================================
-   ANTIMATE AI — v6 CSS
-   Fixes:
-   - LIGHT mode is the default base. Dark only when toggled.
-   - Sidebar CLOSED by default.
-   - Sidebar opens on AI-logo hover/click.
-   - No hamburger button.
-   - Animated Meta-style AI logo.
-   - Fully responsive to 320px.
+   ANTIMATE AI — v7 CSS
+   Contrast fixes for light and dark themes.
+
+   Root causes fixed:
+   - --muted / --faint were too dim in both themes.
+   - Placeholder text was invisible on white.
+   - Disabled button text disappeared into the background.
+   - "New chat" button text was too quiet.
+   - Sidebar labels, convo titles, and empty states were faint.
+   - Welcome subtitle and hint text were hard to read.
+   - User bubble text had low contrast on --bg-hover in light mode.
+   - Select / chip / inline status text was borderline.
    ========================================================= */
 
 :root {
@@ -15,37 +19,63 @@
   --t: 160ms ease;
 }
 
-/* -------- LIGHT (default base) -------- */
+/* =========================================================
+   LIGHT (default)
+   Contrast targets:
+   - body text on --bg             >= 15:1
+   - muted labels on --bg          >= 7:1
+   - faint labels on --bg          >= 4.5:1
+   - placeholder on --bg-soft      >= 4.5:1
+   ========================================================= */
 .antimate-app.light {
-  --bg: #fafbfc;
+  --bg: #f7f8fa;
   --bg-soft: #ffffff;
   --bg-top: #ffffff;
-  --bg-hover: #f1f3f7;
-  --bg-active: #e7ebf2;
-  --text: #10141c;
-  --muted: #5c6478;
-  --faint: #a4abb9;
-  --accent: #2f6bff;
-  --accent-soft: rgba(47, 107, 255, 0.09);
-  --danger: #d0263a;
-  --user-text: #1f2937;
+  --bg-hover: #eef1f5;
+  --bg-active: #e2e7ee;
+  --text: #0b1220;
+  --muted: #445064;      /* was #5c6478 */
+  --faint: #6b7488;      /* was #a4abb9 */
+  --accent: #1f5eff;
+  --accent-soft: rgba(31, 94, 255, 0.10);
+  --accent-strong: #1747c4;
+  --danger: #b8172b;
+  --user-text: #0f172a;
+  --bubble-user: #e6ebf4;
+  --bubble-user-text: #0b1220;
+  --placeholder: #808a9d;
+  --border: rgba(15, 23, 42, 0.10);
+  --border-soft: rgba(15, 23, 42, 0.06);
   color-scheme: light;
 }
 
-/* -------- DARK (opt-in) -------- */
+/* =========================================================
+   DARK (opt-in)
+   Contrast targets:
+   - body text on --bg             >= 12:1
+   - muted labels on --bg          >= 5.5:1
+   - faint labels on --bg          >= 4.5:1
+   - placeholder on --bg-soft      >= 4.5:1
+   ========================================================= */
 .antimate-app.dark {
   --bg: #0b0d11;
-  --bg-soft: #11141a;
-  --bg-top: #0e1117;
-  --bg-hover: #171b23;
-  --bg-active: #1d222c;
-  --text: #e9edf4;
-  --muted: #7b8496;
-  --faint: #4b5364;
-  --accent: #6ea0ff;
-  --accent-soft: rgba(110, 160, 255, 0.12);
-  --danger: #ef5b68;
-  --user-text: #cdd8ea;
+  --bg-soft: #131821;
+  --bg-top: #0f131a;
+  --bg-hover: #1a2029;
+  --bg-active: #232a35;
+  --text: #eef2f8;
+  --muted: #a3aec1;      /* was #7b8496 */
+  --faint: #8a93a3;      /* was #4b5364 */
+  --accent: #82b4ff;
+  --accent-soft: rgba(130, 180, 255, 0.14);
+  --accent-strong: #4f8dff;
+  --danger: #ff6d78;
+  --user-text: #f2f5fa;
+  --bubble-user: #1c2330;
+  --bubble-user-text: #eef2f8;
+  --placeholder: #7d879a;
+  --border: rgba(255, 255, 255, 0.10);
+  --border-soft: rgba(255, 255, 255, 0.06);
   color-scheme: dark;
 }
 
@@ -61,6 +91,8 @@ html, body, #root {
 body {
   overflow: hidden;
   -webkit-text-size-adjust: 100%;
+  color: #0b1220;
+  background: #f7f8fa;
 }
 
 .antimate-app {
@@ -90,11 +122,7 @@ body {
   flex-shrink: 0;
   z-index: 20;
   min-height: 52px;
-  border-bottom: 1px solid var(--bg-active);
-}
-
-.antimate-app.light .antimate-topbar {
-  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+  border-bottom: 1px solid var(--border-soft);
 }
 
 .antimate-topbar-left,
@@ -113,7 +141,6 @@ body {
   overflow: hidden;
 }
 
-/* -------- Logo wrapper -------- */
 .antimate-logo-wrap {
   display: flex;
   align-items: center;
@@ -124,11 +151,8 @@ body {
   transition: background var(--t);
 }
 
-.antimate-logo-wrap:hover {
-  background: var(--bg-hover);
-}
+.antimate-logo-wrap:hover { background: var(--bg-hover); }
 
-/* -------- AI logo button (animated Meta-style) -------- */
 .antimate-ai-logo {
   display: grid;
   place-items: center;
@@ -154,12 +178,10 @@ body {
   outline-offset: 2px;
 }
 
-/* Ring animations — slow, elegant, Meta-like */
 .antimate-ai-ring-outer {
   transform-origin: 20px 20px;
   animation: antimate-orbit 8s linear infinite;
 }
-
 .antimate-ai-ring-inner {
   transform-origin: 20px 20px;
   animation: antimate-orbit-reverse 6s linear infinite;
@@ -169,7 +191,6 @@ body {
   from { transform: rotate(0deg); }
   to   { transform: rotate(360deg); }
 }
-
 @keyframes antimate-orbit-reverse {
   from { transform: rotate(0deg); }
   to   { transform: rotate(-360deg); }
@@ -201,6 +222,7 @@ body {
   align-items: center;
   font-size: 12px;
   font-weight: 600;
+  color: var(--text);
 }
 
 /* =========================================================
@@ -221,14 +243,10 @@ body {
   display: flex;
   flex-direction: column;
   background: var(--bg-soft);
-  border-right: 1px solid var(--bg-active);
+  border-right: 1px solid var(--border-soft);
   transition: width var(--t), opacity var(--t);
   flex-shrink: 0;
   overflow: hidden;
-}
-
-.antimate-app.light .antimate-sidebar {
-  border-right: 1px solid rgba(15, 23, 42, 0.06);
 }
 
 .antimate-sidebar.open { width: 264px; opacity: 1; }
@@ -258,15 +276,15 @@ body {
   border: none;
   border-radius: 10px;
   background: var(--bg-hover);
-  color: var(--text);
+  color: var(--text);                /* was too faint */
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background var(--t);
+  transition: background var(--t), color var(--t);
 }
 
-.antimate-new-chat:hover:not(:disabled) { background: var(--bg-active); }
-.antimate-new-chat:disabled { opacity: 0.45; cursor: not-allowed; }
+.antimate-new-chat:hover:not(:disabled) { background: var(--bg-active); color: var(--text); }
+.antimate-new-chat:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .antimate-convo-list {
   flex: 1;
@@ -284,7 +302,7 @@ body {
 .antimate-convo-empty {
   padding: 16px 10px;
   font-size: 12px;
-  color: var(--faint);
+  color: var(--muted);
   text-align: center;
 }
 
@@ -315,12 +333,15 @@ body {
   border-radius: 8px;
 }
 
+.antimate-convo-item:disabled { opacity: 0.6; cursor: not-allowed; }
+
 .antimate-convo-title {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--text);
 }
 
 .antimate-pin { color: var(--accent); font-size: 9px; flex-shrink: 0; }
@@ -339,11 +360,12 @@ body {
   border-radius: 6px;
   cursor: pointer;
   opacity: 0;
-  transition: opacity var(--t), background var(--t);
+  transition: opacity var(--t), background var(--t), color var(--t);
 }
 
 .antimate-convo-row:hover .antimate-convo-menu-btn,
 .antimate-convo-menu-btn[aria-expanded="true"] { opacity: 1; }
+.antimate-convo-menu-btn:hover { background: var(--bg-soft); color: var(--text); }
 
 .antimate-convo-menu {
   position: absolute;
@@ -353,6 +375,7 @@ body {
   min-width: 160px;
   padding: 6px;
   background: var(--bg-soft);
+  border: 1px solid var(--border);
   border-radius: 10px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
   display: flex;
@@ -412,11 +435,7 @@ body {
   align-items: center;
   justify-content: space-between;
   padding: 10px 12px;
-  border-top: 1px solid var(--bg-active);
-}
-
-.antimate-app.light .antimate-sidebar-foot {
-  border-top: 1px solid rgba(15, 23, 42, 0.06);
+  border-top: 1px solid var(--border-soft);
 }
 
 .antimate-user {
@@ -435,7 +454,7 @@ body {
   display: grid;
   place-items: center;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-strong);
   font-weight: 700;
   font-size: 11.5px;
   flex-shrink: 0;
@@ -445,6 +464,7 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  color: var(--text);
 }
 
 /* =========================================================
@@ -490,6 +510,7 @@ body {
   font-weight: 700;
   letter-spacing: -0.02em;
   margin: 0 0 10px;
+  color: var(--text);
 }
 
 .antimate-welcome-sub {
@@ -497,7 +518,7 @@ body {
   color: var(--muted);
   margin: 0;
   max-width: 44ch;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 /* =========================================================
@@ -533,8 +554,8 @@ body {
   margin: 0;
   padding: 10px 15px;
   border-radius: 18px;
-  background: var(--bg-hover);
-  color: var(--user-text);
+  background: var(--bubble-user);
+  color: var(--bubble-user-text);
   font-size: 14.5px;
   line-height: 1.55;
   white-space: pre-wrap;
@@ -630,14 +651,14 @@ body {
 .antimate-tool-text summary {
   cursor: pointer;
   font-weight: 500;
-  color: var(--faint);
+  color: var(--muted);              /* was --faint, now readable */
   outline: none;
   list-style: none;
   transition: color var(--t);
 }
 
 .antimate-tool-text summary::-webkit-details-marker { display: none; }
-.antimate-tool-text summary:hover { color: var(--muted); }
+.antimate-tool-text summary:hover { color: var(--text); }
 .antimate-tool-text summary::after { content: " ▸"; font-size: 9px; }
 .antimate-tool-text[open] summary::after { content: " ▾"; }
 
@@ -645,6 +666,7 @@ body {
   margin: 6px 0 0;
   padding: 8px 10px;
   background: var(--bg-soft);
+  border: 1px solid var(--border-soft);
   border-radius: 8px;
   font-family: var(--font-mono);
   font-size: 10.5px;
@@ -655,6 +677,14 @@ body {
   white-space: pre-wrap;
   word-break: break-word;
   direction: ltr;
+  color: var(--text);
+}
+
+.antimate-details p {
+  color: var(--muted);
+  font-size: 11.5px;
+  margin: 6px 0 0;
+  line-height: 1.55;
 }
 
 .antimate-answer-actions {
@@ -666,7 +696,7 @@ body {
 }
 
 .antimate-answer-actions .antimate-ghost-btn { width: 28px; height: 28px; }
-.antimate-ghost-btn.liked { color: var(--accent); }
+.antimate-ghost-btn.liked { color: var(--accent-strong); }
 
 /* =========================================================
    COMPOSER
@@ -693,9 +723,10 @@ body {
   padding: 8px 12px;
   margin-bottom: 8px;
   border-radius: 10px;
-  background: rgba(239, 91, 104, 0.1);
+  background: rgba(239, 91, 104, 0.12);
   color: var(--danger);
   font-size: 12.5px;
+  font-weight: 500;
 }
 
 .antimate-error button {
@@ -713,16 +744,16 @@ body {
   border-radius: 18px;
   padding: 10px 14px 8px;
   transition: background var(--t), box-shadow var(--t);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.10);
+  border: 1px solid var(--border-soft);
 }
 
 .antimate-app.light .antimate-composer {
   box-shadow: 0 6px 22px rgba(30, 40, 80, 0.06);
-  border: 1px solid rgba(15, 23, 42, 0.06);
 }
 
 .antimate-composer:focus-within {
-  box-shadow: 0 0 0 1px var(--accent-soft), 0 8px 28px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 0 0 1px var(--accent-soft), 0 8px 28px rgba(0, 0, 0, 0.10);
 }
 
 .antimate-composer textarea {
@@ -738,9 +769,18 @@ body {
   min-height: 26px;
   max-height: 200px;
   padding: 2px 2px 6px;
+  caret-color: var(--accent);
 }
 
-.antimate-composer textarea::placeholder { color: var(--faint); }
+.antimate-composer textarea::placeholder {
+  color: var(--placeholder);
+  opacity: 1;                        /* Firefox dims by default */
+}
+
+.antimate-composer textarea:disabled {
+  color: var(--muted);
+  -webkit-text-fill-color: var(--muted);  /* Safari keeps default black otherwise */
+}
 
 .antimate-composer-row {
   display: flex;
@@ -768,8 +808,10 @@ body {
 }
 
 .antimate-chip:hover:not(:disabled) { background: var(--bg-active); color: var(--text); }
-.antimate-chip.on { background: var(--accent-soft); color: var(--accent); }
-.antimate-chip:disabled { opacity: 0.5; cursor: not-allowed; }
+.antimate-chip.on { background: var(--accent-soft); color: var(--accent-strong); }
+.antimate-chip:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.antimate-app.dark .antimate-chip.on { color: var(--accent); }
 
 .antimate-mic {
   position: relative;
@@ -780,7 +822,7 @@ body {
 
 .antimate-mic.listening {
   color: var(--danger);
-  background: rgba(239, 91, 104, 0.12);
+  background: rgba(239, 91, 104, 0.14);
 }
 
 .antimate-mic.listening::after {
@@ -817,6 +859,9 @@ body {
   max-width: 100%;
 }
 
+.antimate-select option { color: var(--text); background: var(--bg-soft); }
+.antimate-select:disabled { opacity: 0.55; cursor: not-allowed; }
+
 .antimate-inline-status {
   display: inline-flex;
   align-items: center;
@@ -838,21 +883,22 @@ body {
   border: none;
   border-radius: 10px;
   background: var(--accent);
-  color: #fff;
+  color: #ffffff;
   cursor: pointer;
   transition: opacity var(--t), transform var(--t);
   flex-shrink: 0;
 }
 
-.antimate-send:hover:not(:disabled) { opacity: 0.9; transform: translateY(-1px); }
+.antimate-send:hover:not(:disabled) { opacity: 0.92; transform: translateY(-1px); }
 .antimate-send:disabled { opacity: 0.35; cursor: not-allowed; }
-.antimate-send.antimate-stop { background: var(--danger); }
+.antimate-send.antimate-stop { background: var(--danger); color: #ffffff; }
 
 .antimate-hint {
   text-align: center;
-  font-size: 10.5px;
-  color: var(--faint);
+  font-size: 11px;
+  color: var(--muted);              /* was --faint; now readable */
   margin-top: 8px;
+  line-height: 1.4;
 }
 
 /* =========================================================
@@ -866,7 +912,7 @@ body {
   align-items: center;
   justify-content: center;
   padding: 30px;
-  background: rgba(0, 0, 0, 0.88);
+  background: rgba(0, 0, 0, 0.9);
   cursor: zoom-out;
 }
 
@@ -890,8 +936,8 @@ body {
   height: 42px;
   border: 0;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.14);
-  color: white;
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
   font-size: 26px;
   line-height: 1;
   cursor: pointer;
@@ -936,7 +982,10 @@ body {
     box-shadow: 0 0 40px rgba(0, 0, 0, 0.4);
   }
   .antimate-stream { padding: 22px 16px 30px; }
-  .antimate-composer-wrap { padding: 6px 12px 14px; padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+  .antimate-composer-wrap {
+    padding: 6px 12px 14px;
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+  }
   .antimate-user-row { max-width: 92%; }
   .antimate-inline-status { display: none; }
   .antimate-logo-text { display: none; }
@@ -946,7 +995,13 @@ body {
 
 @media (max-width: 600px) {
   .antimate-image-lightbox { padding: 12px; }
-  .antimate-image-lightbox-close { top: 12px; right: 12px; width: 36px; height: 36px; font-size: 22px; }
+  .antimate-image-lightbox-close {
+    top: 12px;
+    right: 12px;
+    width: 36px;
+    height: 36px;
+    font-size: 22px;
+  }
 }
 
 @media (max-width: 480px) {

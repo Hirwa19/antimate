@@ -1,2316 +1,1779 @@
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import "./AntimateAI.css";
+import { useEffect, useMemo, useState } from "react";
+import BottomNav from "../components/BottomNav";
+import AppHeader from "../components/AppHeader";
+import { useAppSettings } from "../context/AppSettingsContext";
 
-/* =========================================================
-   ENDPOINTS
-   ========================================================= */
-const API_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
-const CHAT_STREAM_URL = `${API_URL}/api/antimate/chat/stream`;
-const CHAT_STOP_URL = `${API_URL}/api/antimate/chat/stop`;
-const PREFERENCES_URL = `${API_URL}/api/antimate/preferences`;
+const API_URL =
+  import.meta.env.VITE_API_URL ||
+  "https://brooder-backend.onrender.com";
 
-const MAX_MESSAGE_LENGTH = 12000;
-const CHAT_HISTORY_LIMIT = 60;
+const ANALYSIS_PLANS = ["PRO", "PREMIUM"];
 
-/* =========================================================
-   HELPERS
-   ========================================================= */
-const createId = () =>
-  globalThis.crypto?.randomUUID?.() ||
-  `chat-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const RANGES = [
+  { key: "day", label: "1 Day", days: 1 },
+  { key: "week", label: "1 Week", days: 7 },
+  { key: "month", label: "1 Month", days: 30 },
+  { key: "3months", label: "3 Months", days: 90 },
+  { key: "6months", label: "6 Months", days: 180 },
+  { key: "year", label: "1 Year", days: 365 },
+];
 
-const getToken = () => {
-  try {
-    return localStorage.getItem("token") || "";
-  } catch {
-    return "";
-  }
-};
+export default function Analysis() {
+  const { isDark } = useAppSettings();
 
-/* FIXED: guest session id persists for the lifetime of the browser tab
-   so that /chat/stop can target the same memoryKey the stream used. */
-const getGuestSessionId = () => {
-  try {
-    let id = sessionStorage.getItem("antimate_guest_session_id");
-    if (!id) {
-      id =
-        globalThis.crypto?.randomUUID?.() ||
-        `guest-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      sessionStorage.setItem("antimate_guest_session_id", id);
-    }
-    return id;
-  } catch {
-    return "";
-  }
-};
+  const [profile, setProfile] = useState(null);
+  const [records, setRecords] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
+  const [range, setRange] = useState("day");
+  const [selectedPoint, setSelectedPoint] = useState(null);
 
-const getAuthHeaders = () => {
-  const token = getToken();
+  const token = localStorage.getItem("token");
 
-  return {
-    "Content-Type": "application/json",
-    Accept: "text/event-stream",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  const theme = {
+    text: isDark ? "#f8fafc" : "#0f172a",
+    muted: isDark ? "#94a3b8" : "#64748b",
+    subtle: isDark ? "#64748b" : "#94a3b8",
+    border: isDark
+      ? "rgba(255,255,255,0.09)"
+      : "rgba(15,23,42,0.08)",
+    line: isDark
+      ? "rgba(255,255,255,0.08)"
+      : "rgba(15,23,42,0.07)",
+    surface: isDark ? "#0f172a" : "#ffffff",
   };
-};
 
-function getErrorMessage(data, fallback) {
-  return data?.message || data?.error || fallback;
-}
-
-function formatStatus(status) {
-  if (!status) return "";
-
-  if (typeof status === "string") {
-    return status.replace(/[_-]/g, " ");
+  function getPlanName(data) {
+    return String(
+      data?.plan?.planName ||
+        data?.plan?.name ||
+        "FREE"
+    ).toUpperCase();
   }
 
-  if (typeof status === "object") {
-    return status.status || status.message || status.label || "Processing";
+  function canUseAnalysis(plan) {
+    return ANALYSIS_PLANS.includes(plan);
   }
 
-  return String(status);
-}
+  async function fetchProfile() {
+    const res = await fetch(`${API_URL}/api/profile/me`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
 
-/* =========================================================
-   CONVERSATION STORAGE
-   ========================================================= */
-function getConversationStorageKey() {
-  const token = getToken();
-  return `antimate_chat_history_v1_${token.slice(-16)}`;
-}
+    const data = await res.json();
 
-function readConversationHistory() {
-  if (!getToken()) return [];
+    if (!res.ok) {
+      throw new Error(data.message || "Failed to load profile");
+    }
 
-  try {
-    const stored = localStorage.getItem(getConversationStorageKey());
-    const parsed = stored ? JSON.parse(stored) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
+    return data;
   }
-}
 
-/* =========================================================
-   IMAGE NORMALIZATION
-   ========================================================= */
-function normalizeImages(images) {
-  if (!Array.isArray(images)) return [];
+  async function fetchTelemetry() {
+    const res = await fetch(`${API_URL}/api/telemetry/my-devices`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
 
-  const seen = new Set();
+    const data = await res.json();
 
-  return images
-    .map((item) => {
-      if (typeof item === "string") {
-        item = {
-          image: item,
-          title: "Image result",
-          source: item,
-        };
+    if (!res.ok) {
+      throw new Error(data.message || "Failed to load telemetry");
+    }
+
+    return Array.isArray(data.data) ? data.data : [];
+  }
+
+  async function loadAnalysis(showRefresh = false) {
+    try {
+      if (showRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
       }
 
-      if (!item || typeof item !== "object") return null;
+      setError("");
 
-      const image =
-        item.image ||
-        item.image_url ||
-        item.thumbnail ||
-        item.thumbnail_url ||
-        "";
+      if (!token) {
+        throw new Error("Authentication required");
+      }
 
-      if (typeof image !== "string") return null;
-      if (!/^https?:\/\//i.test(image)) return null;
-      if (seen.has(image)) return null;
+      const profileData = await fetchProfile();
+      setProfile(profileData);
 
-      seen.add(image);
+      const planName = getPlanName(profileData);
 
-      const source =
-        item.source ||
-        item.url ||
-        item.page_url ||
-        image;
+      if (!canUseAnalysis(planName)) {
+        setRecords([]);
+        return;
+      }
 
-      return {
-        image,
-        title: item.title || item.name || "Image result",
-        description:
-          item.description ||
-          item.caption ||
-          item.explanation ||
-          item.summary ||
-          "",
-        source:
-          typeof source === "string" &&
-          /^https?:\/\//i.test(source)
-            ? source
-            : image,
-      };
-    })
-    .filter(Boolean);
-}
+      const telemetry = await fetchTelemetry();
 
-/* =========================================================
-   IMAGE MARKDOWN NORMALIZATION
-   ========================================================= */
-function normalizeAssistantMarkdown(text) {
-  let content = String(text || "");
+      const sorted = telemetry
+        .filter(
+          (item) =>
+            item.createdAt &&
+            (
+              Number.isFinite(Number(item.temperature)) ||
+              Number.isFinite(Number(item.humidity))
+            )
+        )
+        .sort(
+          (a, b) =>
+            new Date(a.createdAt) - new Date(b.createdAt)
+        );
 
-  content = content.replace(
-    /!\[([^\]]*)\]\s*\\?\(\s*\[(https?:\/\/[^\]]+)\]\((https?:\/\/[^)]+)\)\s*\)/gi,
-    (_, alt, firstUrl) => `![${alt}](${firstUrl.trim()})`
-  );
+      setRecords(sorted);
 
-  content = content.replace(
-    /!\[([^\]]*)\]\s*\\\((https?:\/\/[^\s)]+)\\?\)/gi,
-    (_, alt, url) => `![${alt}](${url})`
-  );
+      if (sorted.length) {
+        setSelectedPoint(sorted[sorted.length - 1]);
+      }
+    } catch (err) {
+      console.error("Analysis error:", err);
 
-  return content;
-}
-
-/* =========================================================
-   IMAGE / EXPLANATION PAIRING
-   ========================================================= */
-const IMAGE_PATTERN =
-  /\[\[IMAGE_(\d+)\]\]|!\[([^\]]*)\]\((https?:\/\/[^\s)]+)(?:\s+"[^"]*")?\)/gi;
-
-function buildAssistantSegments(text, images = [], messageId = "") {
-  const content = normalizeAssistantMarkdown(text);
-  const availableImages = normalizeImages(images);
-
-  const segments = [];
-
-  let lastIndex = 0;
-  let match;
-  let imageCounter = 0;
-
-  IMAGE_PATTERN.lastIndex = 0;
-
-  while ((match = IMAGE_PATTERN.exec(content)) !== null) {
-    const matchStart = match.index;
-
-    if (matchStart > lastIndex) {
-      segments.push({ type: "text", content: content.slice(lastIndex, matchStart) });
-    }
-
-    let image = null;
-    let alt = "";
-
-    if (match[1]) {
-      const imageIndex = Number(match[1]) - 1;
-      image = availableImages[imageIndex] || null;
-    } else {
-      alt = match[2] || "ANTIMATE AI image";
-
-      const imageUrl = match[3];
-
-      image = {
-        image: imageUrl,
-        source: imageUrl,
-        title: alt,
-        description: "",
-      };
-
-      const matchingImage = availableImages.find(
-        (item) => item.image === imageUrl
+      setError(
+        err.message || "Failed to load analysis"
       );
 
-      if (matchingImage) {
-        image = { description: "", ...matchingImage };
-      }
+      setRecords([]);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
     }
-
-    if (image?.image) {
-      const currentImageNumber = imageCounter++;
-      const trailingText = content
-        .slice(IMAGE_PATTERN.lastIndex)
-        .match(/^\s*\n?([^\n![]{1,400})/);
-      const explanation =
-        image.description ||
-        (trailingText ? trailingText[1].trim() : "") ||
-        image.title ||
-        "";
-
-      segments.push({
-        type: "image",
-        image,
-        alt,
-        explanation,
-        key: `${messageId}-image-${currentImageNumber}`,
-      });
-    }
-
-    lastIndex = IMAGE_PATTERN.lastIndex;
   }
 
-  if (lastIndex < content.length) {
-    segments.push({ type: "text", content: content.slice(lastIndex) });
-  }
-
-  return segments;
-}
-
-/* =========================================================
-   INLINE IMAGE RENDERER (with lightbox)
-   ========================================================= */
-function InlineImage({ image, alt, explanation, onOpen }) {
-  return (
-    <div className="antimate-image-explanation">
-      <figure className="antimate-inline-image">
-        <button
-          type="button"
-          className="antimate-inline-image-btn"
-          onClick={() => onOpen(image)}
-          aria-label={`Open image: ${image.title || alt || "image"}`}
-          title={image.title || "Open image"}
-        >
-          <img
-            src={image.image}
-            alt={image.title || alt || "ANTIMATE AI image"}
-            loading="lazy"
-            onError={(event) => {
-              event.currentTarget.classList.add("image-load-failed");
-            }}
-          />
-        </button>
-
-        {image.title && <figcaption>{image.title}</figcaption>}
-      </figure>
-
-      {explanation && (
-        <div className="antimate-image-description">{explanation}</div>
-      )}
-    </div>
-  );
-}
-
-/* =========================================================
-   IMAGE LIGHTBOX
-   ========================================================= */
-function ImageLightbox({ image, onClose }) {
   useEffect(() => {
-    if (!image) return undefined;
+    loadAnalysis();
+  }, []);
 
-    const handleKey = (event) => {
-      if (event.key === "Escape") onClose();
+  const planName = getPlanName(profile);
+  const analysisAllowed = canUseAnalysis(planName);
+
+  const selectedRange =
+    RANGES.find((item) => item.key === range) || RANGES[0];
+
+  const filteredRecords = useMemo(() => {
+    if (!records.length) return [];
+
+    const now = Date.now();
+
+    const from =
+      now -
+      selectedRange.days *
+        24 *
+        60 *
+        60 *
+        1000;
+
+    return records.filter(
+      (item) =>
+        new Date(item.createdAt).getTime() >= from
+    );
+  }, [records, selectedRange]);
+
+  const chartData = useMemo(() => {
+    return downsample(filteredRecords, 100);
+  }, [filteredRecords]);
+
+  const statistics = useMemo(() => {
+    const temps = filteredRecords
+      .map((item) => Number(item.temperature))
+      .filter(Number.isFinite);
+
+    const hums = filteredRecords
+      .map((item) => Number(item.humidity))
+      .filter(Number.isFinite);
+
+    const average = (values) =>
+      values.length
+        ? values.reduce((sum, value) => sum + value, 0) /
+          values.length
+        : 0;
+
+    return {
+      avgTemp: average(temps),
+      maxTemp: temps.length ? Math.max(...temps) : 0,
+      minTemp: temps.length ? Math.min(...temps) : 0,
+
+      avgHumidity: average(hums),
+      maxHumidity: hums.length ? Math.max(...hums) : 0,
+      minHumidity: hums.length ? Math.min(...hums) : 0,
+
+      total: filteredRecords.length,
     };
+  }, [filteredRecords]);
 
-    window.addEventListener("keydown", handleKey);
+  const insight = useMemo(() => {
+    const {
+      avgTemp,
+      avgHumidity,
+    } = statistics;
 
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    if (!filteredRecords.length) {
+      return {
+        type: "neutral",
+        title: "No telemetry",
+        text: "No telemetry data is available for this period.",
+      };
+    }
 
-    return () => {
-      window.removeEventListener("keydown", handleKey);
-      document.body.style.overflow = previousOverflow;
+    if (avgTemp > 32 || avgTemp < 20) {
+      return {
+        type: "warning",
+        title: "Temperature requires attention",
+        text:
+          "Average temperature is outside the configured 20°C–32°C range.",
+      };
+    }
+
+    if (avgHumidity > 75 || avgHumidity < 40) {
+      return {
+        type: "warning",
+        title: "Humidity requires attention",
+        text:
+          "Average humidity is outside the configured 40%–75% range.",
+      };
+    }
+
+    return {
+      type: "good",
+      title: "Environment stable",
+      text:
+        "Temperature and humidity are currently within the configured operating range.",
     };
-  }, [image, onClose]);
-
-  if (!image?.image) return null;
+  }, [statistics, filteredRecords]);
 
   return (
     <div
-      className="antimate-image-lightbox"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Image preview"
-      onClick={onClose}
+      style={{
+        ...styles.page,
+        background: isDark
+          ? "#020617"
+          : "#f8fafc",
+        color: theme.text,
+      }}
     >
-      <button
-        type="button"
-        className="antimate-image-lightbox-close"
-        onClick={(event) => {
-          event.stopPropagation();
-          onClose();
-        }}
-        aria-label="Close image preview"
-      >
-        ×
-      </button>
+      <AppHeader title="Analysis" />
 
-      <img
-        src={image.image}
-        alt={image.title || "ANTIMATE AI image"}
-        onClick={(event) => event.stopPropagation()}
-      />
+      <main style={styles.content}>
+        {/* HEADER */}
+
+        <header style={styles.header}>
+          <div>
+            <h1 style={styles.title}>
+              Environmental Analysis
+            </h1>
+
+            <p
+              style={{
+                ...styles.subtitle,
+                color: theme.muted,
+              }}
+            >
+              Telemetry trends and system conditions
+            </p>
+          </div>
+
+          {analysisAllowed && (
+            <button
+              type="button"
+              onClick={() => loadAnalysis(true)}
+              disabled={refreshing}
+              style={{
+                ...styles.refresh,
+                opacity: refreshing ? 0.6 : 1,
+              }}
+            >
+              {refreshing ? "Syncing..." : "Sync"}
+            </button>
+          )}
+        </header>
+
+        {/* LOADING WITHOUT PAGELOADER */}
+
+        {loading && (
+          <div
+            style={{
+              ...styles.loadingLine,
+              borderBottom: `1px solid ${theme.border}`,
+              color: theme.muted,
+            }}
+          >
+            Loading telemetry data...
+          </div>
+        )}
+
+        {/* ERROR */}
+
+        {error && (
+          <div
+            style={{
+              ...styles.error,
+              borderBottom: `1px solid rgba(239,68,68,0.25)`,
+            }}
+          >
+            {error}
+          </div>
+        )}
+
+        {/* PLAN LOCK */}
+
+        {!loading && !analysisAllowed ? (
+          <section
+            style={{
+              ...styles.lockSection,
+              borderTop: `1px solid ${theme.border}`,
+              borderBottom: `1px solid ${theme.border}`,
+            }}
+          >
+            <div style={styles.lockIcon}>
+              🔒
+            </div>
+
+            <div>
+              <h2 style={styles.lockTitle}>
+                Analysis Locked
+              </h2>
+
+              <p
+                style={{
+                  ...styles.lockText,
+                  color: theme.muted,
+                }}
+              >
+                Upgrade to{" "}
+                <strong>PRO</strong> or{" "}
+                <strong>PREMIUM</strong> to access
+                environmental analytics and historical
+                telemetry data.
+              </p>
+
+              <div
+                style={{
+                  ...styles.currentPlan,
+                  color: theme.muted,
+                }}
+              >
+                Current plan:{" "}
+                <strong style={{ color: theme.text }}>
+                  {planName}
+                </strong>
+              </div>
+            </div>
+          </section>
+        ) : (
+          analysisAllowed && (
+            <>
+              {/* RANGE */}
+
+              <section
+                style={{
+                  ...styles.rangeSection,
+                  borderBottom: `1px solid ${theme.border}`,
+                }}
+              >
+                <div style={styles.rangeHeader}>
+                  <span
+                    style={{
+                      ...styles.rangeLabel,
+                      color: theme.muted,
+                    }}
+                  >
+                    Period
+                  </span>
+
+                  <span
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: 700,
+                    }}
+                  >
+                    {selectedRange.label}
+                  </span>
+                </div>
+
+                <div
+                  style={{
+                    ...styles.rangeScroll,
+                    scrollbarColor: isDark
+                      ? "#334155 transparent"
+                      : "#cbd5e1 transparent",
+                  }}
+                >
+                  {RANGES.map((item) => {
+                    const active =
+                      range === item.key;
+
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => {
+                          setRange(item.key);
+                          setSelectedPoint(null);
+                        }}
+                        style={{
+                          ...styles.rangeButton,
+                          color: active
+                            ? "#ffffff"
+                            : theme.muted,
+                          background: active
+                            ? "#2563eb"
+                            : "transparent",
+                          border: active
+                            ? "1px solid #2563eb"
+                            : `1px solid ${theme.border}`,
+                        }}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* METRIC SUMMARY */}
+
+              <section
+                style={{
+                  ...styles.summary,
+                  borderBottom: `1px solid ${theme.border}`,
+                }}
+              >
+                <Metric
+                  label="Average temperature"
+                  value={`${statistics.avgTemp.toFixed(1)}°C`}
+                  color="#ef4444"
+                  muted={theme.muted}
+                />
+
+                <Metric
+                  label="Temperature range"
+                  value={`${statistics.minTemp.toFixed(
+                    1
+                  )}° – ${statistics.maxTemp.toFixed(1)}°C`}
+                  color="#f97316"
+                  muted={theme.muted}
+                />
+
+                <Metric
+                  label="Average humidity"
+                  value={`${statistics.avgHumidity.toFixed(
+                    1
+                  )}%`}
+                  color="#3b82f6"
+                  muted={theme.muted}
+                />
+
+                <Metric
+                  label="Humidity range"
+                  value={`${statistics.minHumidity.toFixed(
+                    1
+                  )}% – ${statistics.maxHumidity.toFixed(
+                    1
+                  )}%`}
+                  color="#06b6d4"
+                  muted={theme.muted}
+                />
+              </section>
+
+              {/* MAIN ANALYSIS */}
+
+              <section style={styles.analysisSection}>
+                <div style={styles.sectionHeader}>
+                  <div>
+                    <h2 style={styles.sectionTitle}>
+                      Climate timeline
+                    </h2>
+
+                    <p
+                      style={{
+                        ...styles.sectionDescription,
+                        color: theme.muted,
+                      }}
+                    >
+                      Temperature and humidity recorded
+                      during the selected period.
+                    </p>
+                  </div>
+
+                  <span
+                    style={{
+                      ...styles.recordCount,
+                      color: theme.muted,
+                    }}
+                  >
+                    {statistics.total} records
+                  </span>
+                </div>
+
+                {chartData.length ? (
+                  <TelemetryChart
+                    data={chartData}
+                    dark={isDark}
+                    selectedPoint={selectedPoint}
+                    onSelectPoint={setSelectedPoint}
+                    range={range}
+                    theme={theme}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      ...styles.noData,
+                      color: theme.muted,
+                      borderTop: `1px solid ${theme.border}`,
+                    }}
+                  >
+                    No telemetry records available for
+                    this period.
+                  </div>
+                )}
+              </section>
+
+              {/* DETAIL */}
+
+              <section
+                style={{
+                  ...styles.detailSection,
+                  borderTop: `1px solid ${theme.border}`,
+                  borderBottom: `1px solid ${theme.border}`,
+                }}
+              >
+                <div style={styles.sectionHeader}>
+                  <div>
+                    <h2 style={styles.sectionTitle}>
+                      Telemetry detail
+                    </h2>
+
+                    <p
+                      style={{
+                        ...styles.sectionDescription,
+                        color: theme.muted,
+                      }}
+                    >
+                      Selected measurement
+                    </p>
+                  </div>
+                </div>
+
+                {selectedPoint ? (
+                  <TelemetryDetail
+                    point={selectedPoint}
+                    theme={theme}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      ...styles.emptyDetail,
+                      color: theme.muted,
+                    }}
+                  >
+                    Select a point on the chart to inspect
+                    its telemetry.
+                  </div>
+                )}
+              </section>
+
+              {/* SYSTEM NOTE */}
+
+              <section
+                style={{
+                  ...styles.insightSection,
+                  borderBottom: `1px solid ${theme.border}`,
+                }}
+              >
+                <div
+                  style={{
+                    ...styles.insightIndicator,
+                    background:
+                      insight.type === "warning"
+                        ? "#f59e0b"
+                        : insight.type === "good"
+                        ? "#22c55e"
+                        : "#64748b",
+                  }}
+                />
+
+                <div>
+                  <strong style={styles.insightTitle}>
+                    {insight.title}
+                  </strong>
+
+                  <p
+                    style={{
+                      ...styles.insightText,
+                      color: theme.muted,
+                    }}
+                  >
+                    {insight.text}
+                  </p>
+                </div>
+              </section>
+            </>
+          )
+        )}
+      </main>
+
+      <BottomNav />
     </div>
   );
 }
 
-/* =========================================================
-   INCREMENTAL TEXT
-   ========================================================= */
-function IncrementalText({ text, images, messageId, streaming, onOpenImage }) {
-  const segments = useMemo(
-    () => buildAssistantSegments(text, images, messageId),
-    [text, images, messageId]
-  );
+/* =====================================================
+   METRIC
+===================================================== */
 
-  const totalUnits = useMemo(
-    () =>
-      segments.reduce((count, segment) => {
-        if (segment.type === "text") {
-          return count + segment.content.split(/(\s+)/).filter(Boolean).length;
+function Metric({
+  label,
+  value,
+  color,
+  muted,
+}) {
+  return (
+    <div style={styles.metric}>
+      <span
+        style={{
+          ...styles.metricLabel,
+          color: muted,
+        }}
+      >
+        {label}
+      </span>
+
+      <strong
+        style={{
+          ...styles.metricValue,
+          color,
+        }}
+      >
+        {value}
+      </strong>
+    </div>
+  );
+}
+
+/* =====================================================
+   TELEMETRY CHART
+===================================================== */
+
+function TelemetryChart({
+  data,
+  dark,
+  selectedPoint,
+  onSelectPoint,
+  range,
+  theme,
+}) {
+  const width = 760;
+  const height = 330;
+
+  const padding = {
+    left: 48,
+    right: 48,
+    top: 30,
+    bottom: 45,
+  };
+
+  const chartWidth =
+    width -
+    padding.left -
+    padding.right;
+
+  const chartHeight =
+    height -
+    padding.top -
+    padding.bottom;
+
+  const temps = data
+    .map((item) => Number(item.temperature))
+    .filter(Number.isFinite);
+
+  const hums = data
+    .map((item) => Number(item.humidity))
+    .filter(Number.isFinite);
+
+  const minTemp = temps.length
+    ? Math.floor(Math.min(...temps) - 2)
+    : 15;
+
+  const maxTemp = temps.length
+    ? Math.ceil(Math.max(...temps) + 2)
+    : 40;
+
+  const minHumidity = hums.length
+    ? Math.max(
+        0,
+        Math.floor(Math.min(...hums) - 5)
+      )
+    : 0;
+
+  const maxHumidity = hums.length
+    ? Math.min(
+        100,
+        Math.ceil(Math.max(...hums) + 5)
+      )
+    : 100;
+
+  const getX = (index) =>
+    padding.left +
+    (index / Math.max(data.length - 1, 1)) *
+      chartWidth;
+
+  const getTemperatureY = (value) =>
+    padding.top +
+    chartHeight -
+    ((value - minTemp) /
+      Math.max(maxTemp - minTemp, 1)) *
+      chartHeight;
+
+  const getHumidityY = (value) =>
+    padding.top +
+    chartHeight -
+    ((value - minHumidity) /
+      Math.max(
+        maxHumidity - minHumidity,
+        1
+      )) *
+      chartHeight;
+
+  const createPath = (
+    getter,
+    field
+  ) => {
+    const points = data
+      .map((item, index) => {
+        const value = Number(item[field]);
+
+        if (!Number.isFinite(value)) {
+          return null;
         }
-        return count + 1;
-      }, 0),
-    [segments]
-  );
 
-  const [revealed, setRevealed] = useState(totalUnits);
+        return {
+          x: getX(index),
+          y: getter(value),
+        };
+      })
+      .filter(Boolean);
 
-  useEffect(() => {
-    if (!streaming) {
-      setRevealed(totalUnits);
-      return undefined;
-    }
+    if (!points.length) return "";
 
-    if (revealed >= totalUnits) return undefined;
+    return points
+      .map((point, index) =>
+        index === 0
+          ? `M ${point.x} ${point.y}`
+          : `L ${point.x} ${point.y}`
+      )
+      .join(" ");
+  };
 
-    const timer = window.setInterval(() => {
-      setRevealed((current) => Math.min(current + 4, totalUnits));
-    }, 36);
+  const temperaturePath =
+    createPath(
+      getTemperatureY,
+      "temperature"
+    );
 
-    return () => window.clearInterval(timer);
-  }, [revealed, totalUnits, streaming]);
+  const humidityPath =
+    createPath(
+      getHumidityY,
+      "humidity"
+    );
 
-  let budget = revealed;
+  const activeIndex = selectedPoint
+    ? data.findIndex(
+        (item) =>
+          item.createdAt ===
+          selectedPoint.createdAt
+      )
+    : -1;
+
+  const handlePointer = (event) => {
+    const rect =
+      event.currentTarget.getBoundingClientRect();
+
+    const clientX =
+      event.touches?.[0]?.clientX ??
+      event.clientX;
+
+    const localX =
+      clientX - rect.left;
+
+    const svgX =
+      (localX / rect.width) * width;
+
+    let index = Math.round(
+      ((svgX - padding.left) /
+        chartWidth) *
+        (data.length - 1)
+    );
+
+    index = Math.max(
+      0,
+      Math.min(
+        data.length - 1,
+        index
+      )
+    );
+
+    onSelectPoint(data[index]);
+  };
+
+  const yTickCount = 5;
 
   return (
-    <div className={`antimate-assistant-text ${streaming ? "streaming" : ""}`}>
-      {segments.map((segment, index) => {
-        if (segment.type === "image") {
-          if (budget > 0) budget -= 1;
-          if (budget < 0) return null;
+    <div
+      style={{
+        ...styles.chartContainer,
+        borderTop: `1px solid ${theme.border}`,
+        borderBottom: `1px solid ${theme.border}`,
+      }}
+    >
+      <div
+        style={{
+          ...styles.chartLegend,
+          color: theme.muted,
+        }}
+      >
+        <span>
+          <i
+            style={{
+              ...styles.legendLine,
+              background: "#ef4444",
+            }}
+          />
+          Temperature
+        </span>
 
-          return (
-            <InlineImage
-              key={segment.key}
-              image={segment.image}
-              alt={segment.alt}
-              explanation={segment.explanation}
-              onOpen={onOpenImage}
+        <span>
+          <i
+            style={{
+              ...styles.legendLine,
+              background: "#3b82f6",
+            }}
+          />
+          Humidity
+        </span>
+      </div>
+
+      <div style={styles.svgWrapper}>
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          style={styles.svg}
+          onMouseDown={handlePointer}
+          onTouchStart={handlePointer}
+          onTouchMove={handlePointer}
+        >
+          {/* GRID */}
+
+          {Array.from({
+            length: yTickCount,
+          }).map((_, index) => {
+            const ratio =
+              index /
+              (yTickCount - 1);
+
+            const y =
+              padding.top +
+              chartHeight * ratio;
+
+            const tempValue =
+              maxTemp -
+              (maxTemp - minTemp) *
+                ratio;
+
+            const humidityValue =
+              maxHumidity -
+              (maxHumidity -
+                minHumidity) *
+                ratio;
+
+            return (
+              <g key={index}>
+                <line
+                  x1={padding.left}
+                  x2={
+                    width -
+                    padding.right
+                  }
+                  y1={y}
+                  y2={y}
+                  stroke={
+                    dark
+                      ? "rgba(255,255,255,0.08)"
+                      : "rgba(15,23,42,0.07)"
+                  }
+                  strokeDasharray="3 5"
+                />
+
+                <text
+                  x={
+                    padding.left -
+                    8
+                  }
+                  y={y + 3}
+                  textAnchor="end"
+                  fontSize="10"
+                  fill="#ef4444"
+                >
+                  {Math.round(
+                    tempValue
+                  )}°
+                </text>
+
+                <text
+                  x={
+                    width -
+                    padding.right +
+                    8
+                  }
+                  y={y + 3}
+                  textAnchor="start"
+                  fontSize="10"
+                  fill="#3b82f6"
+                >
+                  {Math.round(
+                    humidityValue
+                  )}%
+                </text>
+              </g>
+            );
+          })}
+
+          {/* TEMPERATURE LINE */}
+
+          {temperaturePath && (
+            <path
+              d={temperaturePath}
+              fill="none"
+              stroke="#ef4444"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
             />
-          );
-        }
+          )}
 
-        const tokens = segment.content.split(/(\s+)/);
-        const visible = [];
+          {/* HUMIDITY LINE */}
 
-        for (const token of tokens) {
-          if (visible.length >= budget) break;
-          visible.push(token);
-        }
+          {humidityPath && (
+            <path
+              d={humidityPath}
+              fill="none"
+              stroke="#3b82f6"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
 
-        budget -= visible.length;
+          {/* DATA POINTS */}
 
-        if (!visible.length) return null;
+          {data.map(
+            (item, index) => {
+              const temp =
+                Number(
+                  item.temperature
+                );
 
-        return (
-          <span key={`seg-${index}`} className="antimate-text-segment">
-            {visible.join("")}
-          </span>
-        );
-      })}
+              const humidity =
+                Number(
+                  item.humidity
+                );
 
-      {streaming && (
-        <span className="antimate-caret" aria-hidden="true" />
+              return (
+                <g
+                  key={
+                    item.createdAt ||
+                    index
+                  }
+                >
+                  {Number.isFinite(
+                    temp
+                  ) && (
+                    <circle
+                      cx={getX(index)}
+                      cy={getTemperatureY(
+                        temp
+                      )}
+                      r={
+                        activeIndex ===
+                        index
+                          ? 5
+                          : 2.5
+                      }
+                      fill="#ef4444"
+                    />
+                  )}
+
+                  {Number.isFinite(
+                    humidity
+                  ) && (
+                    <circle
+                      cx={getX(index)}
+                      cy={getHumidityY(
+                        humidity
+                      )}
+                      r={
+                        activeIndex ===
+                        index
+                          ? 5
+                          : 2.5
+                      }
+                      fill="#3b82f6"
+                    />
+                  )}
+                </g>
+              );
+            }
+          )}
+
+          {/* ACTIVE CROSSHAIR */}
+
+          {activeIndex !== -1 && (
+            <line
+              x1={getX(activeIndex)}
+              x2={getX(activeIndex)}
+              y1={padding.top}
+              y2={
+                padding.top +
+                chartHeight
+              }
+              stroke={
+                dark
+                  ? "rgba(255,255,255,0.35)"
+                  : "rgba(15,23,42,0.25)"
+              }
+              strokeWidth="1"
+              strokeDasharray="4 4"
+            />
+          )}
+
+          {/* X AXIS */}
+
+          {getXAxisLabels(
+            data,
+            range
+          ).map((item) => (
+            <text
+              key={item.index}
+              x={getX(item.index)}
+              y={
+                height -
+                14
+              }
+              textAnchor="middle"
+              fontSize="10"
+              fill={
+                dark
+                  ? "#64748b"
+                  : "#94a3b8"
+              }
+            >
+              {item.label}
+            </text>
+          ))}
+        </svg>
+      </div>
+
+      {/* SELECTED DATA */}
+
+      {selectedPoint && (
+        <div
+          style={{
+            ...styles.selectedTelemetry,
+            borderTop: `1px solid ${theme.border}`,
+          }}
+        >
+          <div>
+            <span
+              style={{
+                ...styles.selectedDate,
+                color: theme.muted,
+              }}
+            >
+              {formatDateTime(
+                selectedPoint.createdAt
+              )}
+            </span>
+
+            <strong
+              style={styles.selectedTitle}
+            >
+              Selected measurement
+            </strong>
+          </div>
+
+          <div
+            style={
+              styles.selectedValues
+            }
+          >
+            <span
+              style={{
+                color: "#ef4444",
+                fontWeight: 700,
+              }}
+            >
+              {selectedPoint.temperature ??
+                "—"}
+              °C
+            </span>
+
+            <span
+              style={{
+                color: "#3b82f6",
+                fontWeight: 700,
+              }}
+            >
+              {selectedPoint.humidity ??
+                "—"}
+              %
+            </span>
+          </div>
+        </div>
       )}
     </div>
   );
 }
 
-/* =========================================================
-   ICONS (unchanged — full map retained)
-   ========================================================= */
-function Icon({ name, size = 20 }) {
-  const paths = {
-    menu: <path d="M4 6h16M4 12h16M4 18h16" />,
-    plus: <path d="M12 5v14M5 12h14" />,
-    send: <path d="M12 19V5M5 12l7-7 7 7" />,
-    close: <path d="m18 6-12 12M6 6l12 12" />,
-    stop: <rect x="6" y="6" width="12" height="12" rx="2" />,
+/* =====================================================
+   TELEMETRY DETAIL
+===================================================== */
 
-    copy: (
-      <>
-        <rect x="8" y="8" width="12" height="12" rx="2" />
-        <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
-      </>
-    ),
-
-    check: <path d="m5 12 4 4L19 6" />,
-
-    brain: (
-      <>
-        <path d="M12 18V5" />
-        <path d="M12 8a4 4 0 0 0-7.5-1.8A4 4 0 0 0 5 14a4 4 0 0 0 7 2.6" />
-        <path d="M12 8a4 4 0 0 1 7.5-1.8A4 4 0 0 1 19 14a4 4 0 0 1-7 2.6" />
-        <path d="M8 10h.01M16 10h.01M8 14h.01M16 14h.01" />
-      </>
-    ),
-
-    more: (
-      <>
-        <circle cx="5" cy="12" r="1" />
-        <circle cx="12" cy="12" r="1" />
-        <circle cx="19" cy="12" r="1" />
-      </>
-    ),
-
-    edit: (
-      <>
-        <path d="M12 20h9" />
-        <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
-      </>
-    ),
-
-    pin: <path d="m16 3 5 5-4 1-4 4-1 5-3-3-5 5 5-5-3-3 5-1 4-4Z" />,
-
-    trash: (
-      <>
-        <path d="M3 6h18" />
-        <path d="M8 6V4h8v2m3 0-1 14H6L5 6" />
-        <path d="M10 11v5m4-5v5" />
-      </>
-    ),
-
-    share: (
-      <>
-        <circle cx="18" cy="5" r="3" />
-        <circle cx="6" cy="12" r="3" />
-        <circle cx="18" cy="19" r="3" />
-        <path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" />
-      </>
-    ),
-
-    speaker: (
-      <>
-        <path d="M11 5 6 9H3v6h3l5 4V5Z" />
-        <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-        <path d="M18.5 5.5a9 9 0 0 1 0 13" />
-      </>
-    ),
-
-    "speaker-off": (
-      <>
-        <path d="M11 5 6 9H3v6h3l5 4V5Z" />
-        <path d="m16 9 5 5m0-5-5 5" />
-      </>
-    ),
-
-    like: (
-      <path d="M7 10v10H3V10h4Zm4 10h6.3a2 2 0 0 0 2-1.6l1.4-6A2 2 0 0 0 18.7 10H14V6a2 2 0 0 0-2-2l-1 6v10Z" />
-    ),
-
-    "like-filled": (
-      <path
-        d="M7 10v10H3V10h4Zm4 10h6.3a2 2 0 0 0 2-1.6l1.4-6A2 2 0 0 0 18.7 10H14V6a2 2 0 0 0-2-2l-1 6v10Z"
-        fill="currentColor"
+function TelemetryDetail({
+  point,
+  theme,
+}) {
+  return (
+    <div style={styles.detailGrid}>
+      <DetailItem
+        label="Recorded"
+        value={formatDateTime(
+          point.createdAt
+        )}
+        theme={theme}
       />
-    ),
 
-    settings: (
-      <>
-        <circle cx="12" cy="12" r="3" />
-        <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
-      </>
-    ),
-
-    appearance: (
-      <>
-        <circle cx="12" cy="12" r="9" />
-        <path d="M12 3a9 9 0 0 0 0 18 4.5 4.5 0 0 1 0-9 4.5 4.5 0 0 0 0-9Z" />
-      </>
-    ),
-
-    back: <path d="M19 12H5m7-7-7 7 7 7" />,
-
-    logout: (
-      <>
-        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-        <path d="m16 17 5-5-5-5" />
-        <path d="M21 12H9" />
-      </>
-    ),
-
-    mic: (
-      <>
-        <rect x="9" y="3" width="6" height="12" rx="3" />
-        <path d="M5 11a7 7 0 0 0 14 0" />
-        <path d="M12 18v3" />
-      </>
-    ),
-
-    "mic-off": (
-      <>
-        <rect x="9" y="3" width="6" height="12" rx="3" />
-        <path d="M5 11a7 7 0 0 0 14 0" />
-        <path d="M12 18v3" />
-        <path d="m3 3 18 18" />
-      </>
-    ),
-  };
-
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {paths[name] || null}
-    </svg>
-  );
-}
-
-/* =========================================================
-   SSE PARSER
-   ========================================================= */
-function parseSSEBlock(block) {
-  if (!block || !block.trim()) return null;
-
-  let event = "message";
-  const dataLines = [];
-
-  for (const line of block.split(/\r?\n/)) {
-    if (line.startsWith(":")) continue;
-
-    if (line.startsWith("event:")) {
-      event = line.slice(6).trim();
-    }
-
-    if (line.startsWith("data:")) {
-      dataLines.push(line.slice(5).trim());
-    }
-  }
-
-  if (!dataLines.length) return null;
-
-  const rawData = dataLines.join("\n");
-
-  if (!rawData || rawData === "[DONE]") return null;
-
-  let data;
-
-  try {
-    data = JSON.parse(rawData);
-  } catch {
-    data = rawData;
-  }
-
-  return { event, data };
-}
-
-async function readSSEStream(response, onEvent) {
-  if (!response.body) {
-    throw new Error("Streaming response body is unavailable.");
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
-
-      let match;
-
-      while ((match = /\r?\n\r?\n/.exec(buffer))) {
-        const block = buffer.slice(0, match.index);
-        buffer = buffer.slice(match.index + match[0].length);
-
-        const parsed = parseSSEBlock(block);
-
-        if (parsed) onEvent(parsed);
-      }
-    }
-
-    buffer += decoder.decode();
-
-    if (buffer.trim()) {
-      const parsed = parseSSEBlock(buffer);
-      if (parsed) onEvent(parsed);
-    }
-  } finally {
-    try {
-      reader.releaseLock();
-    } catch {
-      // Already released.
-    }
-  }
-}
-
-/* =========================================================
-   MAIN COMPONENT
-   ========================================================= */
-export default function AntimateAI() {
-  const [conversationId, setConversationId] = useState(createId);
-  const [messages, setMessages] = useState([]);
-
-  const [savedConversations, setSavedConversations] = useState(
-    readConversationHistory
-  );
-
-  const [input, setInput] = useState("");
-  const [language, setLanguage] = useState("en");
-  const [theme, setTheme] = useState("light");
-  const [thinkingEnabled, setThinkingEnabled] = useState(false);
-
-  const [busy, setBusy] = useState(false);
-  const [stopRequested, setStopRequested] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
-
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [error, setError] = useState("");
-  const [copiedId, setCopiedId] = useState(null);
-  const [likedIds, setLikedIds] = useState(() => new Set());
-  const [speakingId, setSpeakingId] = useState(null);
-  const [listening, setListening] = useState(false);
-
-  const [openConversationMenu, setOpenConversationMenu] = useState(null);
-  const [openProfileMenu, setOpenProfileMenu] = useState(false);
-  const [renamingConversationId, setRenamingConversationId] = useState(null);
-  const [renameDraft, setRenameDraft] = useState("");
-
-  const [lightboxImage, setLightboxImage] = useState(null);
-
-  const inputRef = useRef(null);
-  const bottomRef = useRef(null);
-  const abortRef = useRef(null);
-  const stopRequestedRef = useRef(false);
-  const recognitionRef = useRef(null);
-
-  const signedIn = Boolean(getToken());
-
-  /* FIXED: load the thinking preference from the backend once on mount,
-     and PATCH it whenever the user toggles. Backend reads from the DB,
-     not from the request body, so this is the only way to persist it. */
-  useEffect(() => {
-    if (!signedIn) return;
-
-    let cancelled = false;
-
-    const load = async () => {
-      try {
-        const response = await fetch(PREFERENCES_URL, {
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${getToken()}`,
-          },
-        });
-
-        if (!response.ok) return;
-
-        const data = await response.json().catch(() => ({}));
-
-        if (!cancelled) {
-          setThinkingEnabled(
-            Boolean(data?.thinking_enabled ?? data?.preferences?.ai?.thinkingEnabled)
-          );
+      <DetailItem
+        label="Temperature"
+        value={
+          point.temperature !==
+          undefined
+            ? `${point.temperature}°C`
+            : "—"
         }
-      } catch {
-        // Non-fatal — keep local default.
-      }
-    };
+        valueColor="#ef4444"
+        theme={theme}
+      />
 
-    load();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [signedIn]);
-
-  const sttSupported = useMemo(() => {
-    if (typeof window === "undefined") return false;
-
-    return Boolean(
-      window.SpeechRecognition || window.webkitSpeechRecognition
-    );
-  }, []);
-
-  useEffect(() => {
-    try {
-      if (!getToken()) {
-        localStorage.removeItem("antimate_chat_history_v1_guest");
-        return;
-      }
-
-      localStorage.setItem(
-        getConversationStorageKey(),
-        JSON.stringify(savedConversations.slice(0, CHAT_HISTORY_LIMIT))
-      );
-    } catch (storageError) {
-      console.warn(
-        "[ANTIMATE AI] Could not save chat history:",
-        storageError
-      );
-    }
-  }, [savedConversations]);
-
-  useEffect(() => {
-    if (!getToken() || !messages.length) return;
-
-    const firstUserMessage = messages.find(
-      (item) => item.role === "user"
-    );
-
-    const title = (firstUserMessage?.text || "New conversation")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 56);
-
-    setSavedConversations((previous) => {
-      const existing = previous.find(
-        (item) => item.id === conversationId
-      );
-
-      const updated = {
-        id: conversationId,
-        title: existing?.title || title || "New conversation",
-        messages,
-        updatedAt: Date.now(),
-        pinned: Boolean(existing?.pinned),
-      };
-
-      return [
-        updated,
-        ...previous.filter((item) => item.id !== conversationId),
-      ]
-        .sort(
-          (a, b) =>
-            Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) ||
-            (b.updatedAt || 0) - (a.updatedAt || 0)
-        )
-        .slice(0, CHAT_HISTORY_LIMIT);
-    });
-  }, [conversationId, messages]);
-
-  useEffect(() => {
-    if (!busy) {
-      setElapsed(0);
-      return undefined;
-    }
-
-    setElapsed(0);
-    const started = Date.now();
-
-    const timer = window.setInterval(() => {
-      setElapsed(Math.floor((Date.now() - started) / 1000));
-    }, 250);
-
-    return () => window.clearInterval(timer);
-  }, [busy]);
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "end",
-    });
-  }, [messages, busy]);
-
-  useEffect(
-    () => () => {
-      abortRef.current?.abort();
-
-      if (typeof window !== "undefined" && window.speechSynthesis) {
-        window.speechSynthesis.cancel();
-      }
-
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        // Ignore cleanup errors.
-      }
-    },
-    []
-  );
-
-  useEffect(() => {
-    if (!openProfileMenu) return undefined;
-
-    const handleClick = (event) => {
-      if (!event.target.closest?.(".antimate-profile-wrap")) {
-        setOpenProfileMenu(false);
-      }
-    };
-
-    window.addEventListener("mousedown", handleClick);
-
-    return () => {
-      window.removeEventListener("mousedown", handleClick);
-    };
-  }, [openProfileMenu]);
-
-  useEffect(() => {
-    if (!sttSupported) return undefined;
-
-    const SR =
-      window.SpeechRecognition || window.webkitSpeechRecognition;
-
-    const recognition = new SR();
-
-    recognition.lang = "en-US";
-    recognition.continuous = true;
-    recognition.interimResults = true;
-
-    recognition.onresult = (event) => {
-      let finalText = "";
-
-      for (
-        let i = event.resultIndex;
-        i < event.results.length;
-        i += 1
-      ) {
-        if (event.results[i].isFinal) {
-          finalText += event.results[i][0].transcript;
+      <DetailItem
+        label="Humidity"
+        value={
+          point.humidity !==
+          undefined
+            ? `${point.humidity}%`
+            : "—"
         }
-      }
-
-      if (finalText) {
-        setInput((current) => {
-          const separator =
-            current && !current.endsWith(" ") ? " " : "";
-
-          return `${current}${separator}${finalText}`.slice(
-            0,
-            MAX_MESSAGE_LENGTH
-          );
-        });
-      }
-    };
-
-    recognition.onerror = (event) => {
-      if (
-        event.error === "not-allowed" ||
-        event.error === "service-not-allowed"
-      ) {
-        setError(
-          "Microphone access denied. Please allow it in your browser."
-        );
-      } else if (
-        event.error !== "no-speech" &&
-        event.error !== "aborted"
-      ) {
-        setError(`Speech recognition error: ${event.error}`);
-      }
-
-      setListening(false);
-    };
-
-    recognition.onend = () => {
-      setListening(false);
-    };
-
-    recognitionRef.current = recognition;
-
-    return () => {
-      try {
-        recognition.stop();
-      } catch {
-        // Ignore.
-      }
-
-      recognitionRef.current = null;
-    };
-  }, [sttSupported]);
-
-  useEffect(() => {
-    if (language === "en") return;
-
-    if (typeof window !== "undefined" && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-      setSpeakingId(null);
-    }
-
-    if (listening) {
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        // Ignore.
-      }
-
-      setListening(false);
-    }
-  }, [language, listening]);
-
-  const updateAssistantMessage = useCallback(
-    (messageId, updates) => {
-      setMessages((previous) =>
-        previous.map((message) =>
-          message.id === messageId
-            ? { ...message, ...updates }
-            : message
-        )
-      );
-    },
-    []
-  );
-
-  const openImageLightbox = useCallback((image) => {
-    setLightboxImage(image);
-  }, []);
-
-  const closeImageLightbox = useCallback(() => {
-    setLightboxImage(null);
-  }, []);
-
-  const openConversation = useCallback(
-    (conversation) => {
-      if (busy || !signedIn || !conversation) return;
-
-      setConversationId(conversation.id);
-      setMessages(
-        Array.isArray(conversation.messages)
-          ? conversation.messages
-          : []
-      );
-
-      setInput("");
-      setError("");
-      setStopRequested(false);
-      stopRequestedRef.current = false;
-
-      inputRef.current?.focus();
-    },
-    [busy, signedIn]
-  );
-
-  const togglePinConversation = useCallback(
-    (id) => {
-      if (busy || !signedIn) return;
-
-      setSavedConversations((previous) =>
-        previous
-          .map((item) =>
-            item.id === id
-              ? { ...item, pinned: !item.pinned }
-              : item
-          )
-          .sort(
-            (a, b) =>
-              Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) ||
-              (b.updatedAt || 0) - (a.updatedAt || 0)
-          )
-      );
-
-      setOpenConversationMenu(null);
-    },
-    [busy, signedIn]
-  );
-
-  const beginRenameConversation = useCallback(
-    (conversation) => {
-      if (busy || !signedIn || !conversation) return;
-
-      setRenamingConversationId(conversation.id);
-      setRenameDraft(conversation.title || "");
-      setOpenConversationMenu(null);
-    },
-    [busy, signedIn]
-  );
-
-  const commitRenameConversation = useCallback(
-    (id) => {
-      if (!signedIn) return;
-
-      const title = renameDraft.trim().slice(0, 80);
-      if (!title) return;
-
-      setSavedConversations((previous) =>
-        previous.map((item) =>
-          item.id === id ? { ...item, title } : item
-        )
-      );
-
-      setRenamingConversationId(null);
-      setRenameDraft("");
-    },
-    [renameDraft, signedIn]
-  );
-
-  const deleteConversation = useCallback(
-    (id) => {
-      if (busy || !signedIn) return;
-
-      const confirmed = window.confirm(
-        "Delete this conversation from this browser?"
-      );
-
-      if (!confirmed) return;
-
-      setSavedConversations((previous) =>
-        previous.filter((item) => item.id !== id)
-      );
-
-      setOpenConversationMenu(null);
-
-      if (conversationId === id) {
-        setConversationId(createId());
-        setMessages([]);
-        setInput("");
-        setError("");
-      }
-    },
-    [busy, conversationId, signedIn]
-  );
-
-  const newChat = useCallback(() => {
-    if (busy) return;
-
-    setConversationId(createId());
-    setMessages([]);
-    setInput("");
-    setError("");
-    setStopRequested(false);
-    stopRequestedRef.current = false;
-
-    inputRef.current?.focus();
-  }, [busy]);
-
-  const toggleTheme = useCallback(() => {
-    setTheme((current) =>
-      current === "light" ? "dark" : "light"
-    );
-  }, []);
-
-  /* FIXED: persist thinking preference to the backend */
-  const toggleThinking = useCallback(async () => {
-    if (busy || !signedIn) return;
-
-    const next = !thinkingEnabled;
-    setThinkingEnabled(next);
-
-    try {
-      await fetch(PREFERENCES_URL, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${getToken()}`,
-        },
-        body: JSON.stringify({ thinking_enabled: next }),
-      });
-    } catch {
-      // Revert on failure so UI matches server.
-      setThinkingEnabled(!next);
-      setError("Could not save thinking preference.");
-    }
-  }, [busy, signedIn, thinkingEnabled]);
-
-  const editQuestion = useCallback(
-    (messageId) => {
-      if (busy) return;
-
-      setMessages((previous) => {
-        const index = previous.findIndex(
-          (message) => message.id === messageId
-        );
-
-        if (index === -1) return previous;
-
-        const target = previous[index];
-        if (target.role !== "user") return previous;
-
-        const next = previous.slice();
-
-        const removeCount =
-          next[index + 1]?.role === "assistant" ? 2 : 1;
-
-        next.splice(index, removeCount);
-        return next;
-      });
-
-      const target = messages.find(
-        (message) => message.id === messageId
-      );
-
-      if (target?.text) setInput(target.text);
-
-      inputRef.current?.focus();
-    },
-    [busy, messages]
-  );
-
-  const speakMessage = useCallback(
-    (message) => {
-      if (language !== "en") return;
-
-      if (
-        typeof window === "undefined" ||
-        !window.speechSynthesis
-      ) {
-        setError(
-          "Text-to-speech is not supported in this browser."
-        );
-        return;
-      }
-
-      const synth = window.speechSynthesis;
-
-      if (speakingId === message.id) {
-        synth.cancel();
-        setSpeakingId(null);
-        return;
-      }
-
-      synth.cancel();
-
-      const utterance = new SpeechSynthesisUtterance(
-        message.text || ""
-      );
-
-      utterance.lang = "en-US";
-      utterance.rate = 0.95;
-
-      utterance.onend = () => setSpeakingId(null);
-      utterance.onerror = () => setSpeakingId(null);
-
-      setSpeakingId(message.id);
-      synth.speak(utterance);
-    },
-    [language, speakingId]
-  );
-
-  const toggleListening = useCallback(() => {
-    if (language !== "en") return;
-
-    const recognition = recognitionRef.current;
-
-    if (!recognition) {
-      setError(
-        "Speech recognition is not supported in this browser."
-      );
-      return;
-    }
-
-    if (listening) {
-      try {
-        recognition.stop();
-      } catch {
-        // Ignore.
-      }
-
-      setListening(false);
-      return;
-    }
-
-    if (typeof window !== "undefined" && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-      setSpeakingId(null);
-    }
-
-    try {
-      recognition.start();
-      setListening(true);
-      setError("");
-    } catch (err) {
-      if (err?.name !== "InvalidStateError") {
-        setError("Could not start speech recognition.");
-      }
-    }
-  }, [language, listening]);
-
-  const toggleLike = useCallback((messageId) => {
-    setLikedIds((previous) => {
-      const next = new Set(previous);
-
-      if (next.has(messageId)) {
-        next.delete(messageId);
-      } else {
-        next.add(messageId);
-      }
-
-      return next;
-    });
-  }, []);
-
-  const shareConversation = useCallback(async () => {
-    const current = savedConversations.find(
-      (item) => item.id === conversationId
-    );
-
-    const text = current?.title || "ANTIMATE conversation";
-
-    try {
-      if (navigator.share) {
-        await navigator.share({
-          title: "ANTIMATE",
-          text,
-        });
-      } else if (navigator.clipboard) {
-        await navigator.clipboard.writeText(
-          `${text} — ${window.location.href}`
-        );
-
-        setCopiedId("share");
-
-        setTimeout(() => {
-          setCopiedId((currentId) =>
-            currentId === "share" ? null : currentId
-          );
-        }, 1500);
-      }
-    } catch {
-      // User cancelled sharing.
-    }
-  }, [conversationId, savedConversations]);
-
-  const handleLogout = useCallback(() => {
-    try {
-      localStorage.removeItem("token");
-    } catch {
-      // Ignore.
-    }
-
-    window.location.href = "/login";
-  }, []);
-
-  const handleSignIn = useCallback(() => {
-    window.location.href = "/login";
-  }, []);
-
-  const sendMessage = useCallback(async () => {
-    const cleanText = input.trim();
-
-    if (!cleanText || busy) return;
-
-    if (cleanText.length > MAX_MESSAGE_LENGTH) {
-      setError("Ubutumwa burenze umubare w'inyuguti wemerewe.");
-      return;
-    }
-
-    if (listening) {
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        // Ignore.
-      }
-
-      setListening(false);
-    }
-
-    const history = messages
-      .filter((item) => item.text)
-      .map((item) => ({
-        role: item.role,
-        content: item.text,
-      }));
-
-    const userMessage = {
-      id: createId(),
-      role: "user",
-      text: cleanText,
-    };
-
-    const assistantMessageId = createId();
-
-    const assistantMessage = {
-      id: assistantMessageId,
-      role: "assistant",
-      text: "",
-      images: [],
-      reasoningSummary: null,
-      toolView: null,
-      status: "thinking",
-      streaming: true,
-    };
-
-    setMessages((previous) => [
-      ...previous,
-      userMessage,
-      assistantMessage,
-    ]);
-
-    setInput("");
-    setError("");
-    setBusy(true);
-    setStopRequested(false);
-    stopRequestedRef.current = false;
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    let streamCompleted = false;
-    let streamStopped = false;
-    let streamError = null;
-
-    /* FIXED: guest_session_id is sent for guests so /chat/stop can find
-       the same memoryKey. */
-    const guestSessionId = signedIn ? null : getGuestSessionId();
-
-    try {
-      const response = await fetch(CHAT_STREAM_URL, {
-        method: "POST",
-        headers: getAuthHeaders(),
-        signal: controller.signal,
-        body: JSON.stringify({
-          message: cleanText,
-          history,
-          language,
-          conversation_id: conversationId,
-          /* FIXED: backend reads thinking from DB for signed-in users.
-             We still send the current value for guests, harmless. */
-          thinking_enabled: signedIn ? thinkingEnabled : false,
-          ...(guestSessionId ? { guest_session_id: guestSessionId } : {}),
-        }),
-      });
-
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-
-        const requestError = new Error(
-          getErrorMessage(
-            data,
-            `ANTIMATE request failed (${response.status}).`
-          )
-        );
-
-        requestError.status = response.status;
-        throw requestError;
-      }
-
-      const contentType =
-        response.headers.get("content-type") || "";
-
-      if (!contentType.includes("text/event-stream")) {
-        const data = await response.json().catch(() => ({}));
-
-        throw new Error(
-          getErrorMessage(
-            data,
-            "Backend did not return an SSE stream."
-          )
-        );
-      }
-
-      await readSSEStream(response, ({ event, data }) => {
-        if (!data || typeof data !== "object") return;
-
-        switch (event) {
-          case "meta": {
-            if (data.conversation_id) {
-              setConversationId(data.conversation_id);
-            }
-            break;
-          }
-
-          case "status": {
-            const status = formatStatus(
-              data.status || data.message
-            );
-
-            updateAssistantMessage(assistantMessageId, {
-              status,
-            });
-            break;
-          }
-
-          case "update": {
-            const updates = {
-              status: formatStatus(
-                data.agent_status || "generating"
-              ),
-            };
-
-            if (typeof data.answer === "string") {
-              updates.text = data.answer;
-            }
-
-            if (data.tool_view !== undefined) {
-              updates.toolView = data.tool_view;
-            }
-
-            if (data.processing_mode !== undefined) {
-              updates.processingMode = data.processing_mode;
-            }
-
-            const incomingImages =
-              data.images ??
-              data.image_results ??
-              data.gallery ??
-              data.tool_result?.results ??
-              data.tool_results?.images;
-
-            if (incomingImages !== undefined) {
-              updates.images = normalizeImages(incomingImages);
-            }
-
-            updateAssistantMessage(
-              assistantMessageId,
-              updates
-            );
-
-            if (data.conversation_id) {
-              setConversationId(data.conversation_id);
-            }
-            break;
-          }
-
-          case "complete": {
-            streamCompleted = true;
-
-            const answer = String(
-              data.answer ||
-                data.answer_rw ||
-                data.answer_kinyarwanda ||
-                data.answer_english ||
-                ""
-            ).trim();
-
-            const finalImages =
-              data.images ??
-              data.image_results ??
-              data.gallery ??
-              data.tool_result?.results ??
-              data.tool_results?.images;
-
-            updateAssistantMessage(assistantMessageId, {
-              text: answer,
-
-              ...(finalImages !== undefined
-                ? {
-                    images: normalizeImages(finalImages),
-                  }
-                : {}),
-
-              reasoningSummary:
-                data.reasoning_summary || null,
-
-              toolView: data.tool_view || null,
-              status: "completed",
-              streaming: false,
-              processingMode: data.processing_mode || null,
-            });
-
-            if (data.conversation_id) {
-              setConversationId(data.conversation_id);
-            }
-            break;
-          }
-
-          case "error": {
-            streamError = new Error(
-              getErrorMessage(
-                data,
-                "ANTIMATE AI encountered an error."
-              )
-            );
-            break;
-          }
-
-          case "stopped": {
-            streamStopped = true;
-
-            updateAssistantMessage(assistantMessageId, {
-              status: "stopped",
-              streaming: false,
-            });
-            break;
-          }
-
-          default:
-            break;
+        valueColor="#3b82f6"
+        theme={theme}
+      />
+
+      <DetailItem
+        label="Device"
+        value={
+          point.deviceId ||
+          point.deviceName ||
+          point.nodeId ||
+          "—"
         }
-      });
+        theme={theme}
+      />
 
-      if (streamError) throw streamError;
-
-      if (streamStopped || stopRequestedRef.current) {
-        updateAssistantMessage(assistantMessageId, {
-          status: "stopped",
-          streaming: false,
-        });
-      } else if (!streamCompleted) {
-        throw new Error(
-          "ANTIMATE stream ended without a complete event."
-        );
-      }
-
-      if (streamCompleted) {
-        updateAssistantMessage(assistantMessageId, {
-          streaming: false,
-          status: "completed",
-        });
-      }
-    } catch (requestError) {
-      if (requestError.name === "AbortError") {
-        if (stopRequestedRef.current) {
-          updateAssistantMessage(assistantMessageId, {
-            status: "stopped",
-            streaming: false,
-          });
+      <DetailItem
+        label="Gateway"
+        value={
+          point.gatewayId ||
+          point.gatewayName ||
+          "—"
         }
-      } else {
-        console.error(
-          "[ANTIMATE AI] Frontend stream error:",
-          requestError
-        );
-
-        setError(
-          requestError.status === 401
-            ? "Your session is invalid. Please sign in again."
-            : requestError.message ||
-                "Habaye ikibazo mu guhuza na ANTIMATE AI."
-        );
-
-        updateAssistantMessage(assistantMessageId, {
-          status: "failed",
-          streaming: false,
-        });
-      }
-    } finally {
-      setBusy(false);
-      setStopRequested(false);
-      stopRequestedRef.current = false;
-      abortRef.current = null;
-
-      inputRef.current?.focus();
-    }
-  }, [
-    input,
-    busy,
-    messages,
-    language,
-    conversationId,
-    thinkingEnabled,
-    listening,
-    signedIn,
-    updateAssistantMessage,
-  ]);
-
-  const stopGeneration = useCallback(async () => {
-    if (!busy || stopRequestedRef.current) return;
-
-    stopRequestedRef.current = true;
-    setStopRequested(true);
-
-    /* FIXED: include guest_session_id so the backend can locate the
-       in-flight request for guests. */
-    const guestSessionId = signedIn ? null : getGuestSessionId();
-
-    try {
-      const token = getToken();
-
-      const response = await fetch(CHAT_STOP_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token
-            ? { Authorization: `Bearer ${token}` }
-            : {}),
-        },
-        body: JSON.stringify({
-          conversation_id: conversationId,
-          ...(guestSessionId ? { guest_session_id: guestSessionId } : {}),
-        }),
-      });
-
-      const data = await response.json().catch(() => ({}));
-
-      if (!response.ok || data.success === false) {
-        throw new Error(
-          getErrorMessage(data, "Unable to stop generation.")
-        );
-      }
-    } catch (stopError) {
-      console.error(
-        "[ANTIMATE AI] Stop request failed:",
-        stopError
-      );
-
-      stopRequestedRef.current = false;
-      setStopRequested(false);
-
-      setError(
-        stopError.message ||
-          "Ntibyashobotse guhagarika generation."
-      );
-    }
-  }, [busy, conversationId, signedIn]);
-
-  const handleSubmit = (event) => {
-    event.preventDefault();
-    sendMessage();
-  };
-
-  const handleKeyDown = (event) => {
-    if (
-      event.key === "Enter" &&
-      !event.shiftKey &&
-      !event.nativeEvent.isComposing
-    ) {
-      event.preventDefault();
-      sendMessage();
-    }
-  };
-
-  const copyMessage = async (message) => {
-    try {
-      await navigator.clipboard.writeText(message.text || "");
-
-      setCopiedId(message.id);
-
-      setTimeout(() => {
-        setCopiedId((current) =>
-          current === message.id ? null : current
-        );
-      }, 1500);
-    } catch {
-      setError("Ntibyashobotse gukoporora ubutumwa.");
-    }
-  };
-
-  const sortedConversations = useMemo(
-    () =>
-      [...savedConversations].sort(
-        (a, b) =>
-          Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) ||
-          (b.updatedAt || 0) - (a.updatedAt || 0)
-      ),
-    [savedConversations]
-  );
-
-  const activeConversationTitle = signedIn
-    ? savedConversations.find(
-        (item) => item.id === conversationId
-      )?.title || "New chat"
-    : "Guest chat";
-
-  return (
-    <div className={`antimate-app ${theme}`}>
-      <header className="antimate-topbar">
-        <div className="antimate-topbar-left">
-          <div className="antimate-logo" aria-label="ANTIMATE">
-            <span className="antimate-logo-mark">A</span>
-            <span className="antimate-logo-text">ANTIMATE</span>
-          </div>
-
-          <button
-            type="button"
-            className="antimate-ghost-btn"
-            onClick={() => setSidebarOpen((value) => !value)}
-            aria-label="Toggle sidebar"
-            title="Toggle sidebar"
-          >
-            <Icon name="menu" size={18} />
-          </button>
-        </div>
-
-        <div className="antimate-topbar-center">
-          <span
-            className="antimate-convo-name"
-            title={activeConversationTitle}
-          >
-            {activeConversationTitle}
-          </span>
-        </div>
-
-        <div className="antimate-topbar-right">
-          <button
-            type="button"
-            className="antimate-ghost-btn antimate-share"
-            onClick={shareConversation}
-            aria-label="Share conversation"
-            title="Share"
-          >
-            <Icon
-              name={copiedId === "share" ? "check" : "share"}
-              size={17}
-            />
-            <span>Share</span>
-          </button>
-        </div>
-      </header>
-
-      <div className="antimate-body">
-        <aside
-          className={`antimate-sidebar ${
-            sidebarOpen ? "open" : "closed"
-          }`}
-        >
-          <button
-            type="button"
-            className="antimate-new-chat"
-            onClick={newChat}
-            disabled={busy}
-          >
-            <Icon name="plus" size={16} />
-            <span>New chat</span>
-          </button>
-
-          <div className="antimate-convo-list">
-            {!signedIn ? (
-              <div className="antimate-convo-empty">
-                <p>Guest mode</p>
-                <span>
-                  Your chats stay only in this session.
-                  They are not saved to your account or browser history.
-                </span>
-              </div>
-            ) : sortedConversations.length === 0 ? (
-              <div className="antimate-convo-empty">
-                No conversations
-              </div>
-            ) : (
-              sortedConversations.map((conversation) => (
-                <div
-                  key={conversation.id}
-                  className={`antimate-convo-row ${
-                    conversation.id === conversationId ? "active" : ""
-                  } ${conversation.pinned ? "pinned" : ""}`}
-                >
-                  {renamingConversationId === conversation.id ? (
-                    <form
-                      className="antimate-rename"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        commitRenameConversation(conversation.id);
-                      }}
-                    >
-                      <input
-                        autoFocus
-                        value={renameDraft}
-                        maxLength={80}
-                        onChange={(event) =>
-                          setRenameDraft(event.target.value)
-                        }
-                        onKeyDown={(event) => {
-                          if (event.key === "Escape") {
-                            setRenamingConversationId(null);
-                          }
-                        }}
-                      />
-
-                      <button type="submit" aria-label="Save name">
-                        <Icon name="check" size={14} />
-                      </button>
-                    </form>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        className="antimate-convo-item"
-                        onClick={() => openConversation(conversation)}
-                        disabled={busy}
-                        title={conversation.title}
-                      >
-                        {conversation.pinned && (
-                          <span className="antimate-pin">◆</span>
-                        )}
-
-                        <span className="antimate-convo-title">
-                          {conversation.title}
-                        </span>
-                      </button>
-
-                      <div className="antimate-convo-menu-wrap">
-                        <button
-                          type="button"
-                          className="antimate-convo-menu-btn"
-                          onClick={() =>
-                            setOpenConversationMenu((current) =>
-                              current === conversation.id
-                                ? null
-                                : conversation.id
-                            )
-                          }
-                          disabled={busy}
-                          aria-label="Conversation options"
-                          aria-expanded={
-                            openConversationMenu === conversation.id
-                          }
-                        >
-                          <Icon name="more" size={16} />
-                        </button>
-
-                        {openConversationMenu === conversation.id && (
-                          <div
-                            className="antimate-convo-menu"
-                            role="menu"
-                          >
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() =>
-                                beginRenameConversation(conversation)
-                              }
-                            >
-                              <Icon name="edit" size={15} />
-                              Rename
-                            </button>
-
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() =>
-                                togglePinConversation(conversation.id)
-                              }
-                            >
-                              <Icon name="pin" size={15} />
-                              {conversation.pinned ? "Unpin" : "Pin"}
-                            </button>
-
-                            <button
-                              type="button"
-                              role="menuitem"
-                              className="danger"
-                              onClick={() =>
-                                deleteConversation(conversation.id)
-                              }
-                            >
-                              <Icon name="trash" size={15} />
-                              Delete
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-
-          <div className="antimate-sidebar-foot">
-            <div className="antimate-user">
-              <span className="antimate-user-avatar">
-                {signedIn ? "U" : "G"}
-              </span>
-
-              <span className="antimate-user-label">
-                {signedIn ? "Account" : "Guest"}
-              </span>
-            </div>
-
-            <div className="antimate-profile-wrap">
-              <button
-                type="button"
-                className="antimate-ghost-btn"
-                onClick={() =>
-                  setOpenProfileMenu((value) => !value)
-                }
-                aria-label="Profile options"
-                aria-expanded={openProfileMenu}
-              >
-                <Icon name="more" size={17} />
-              </button>
-
-              {openProfileMenu && (
-                <div className="antimate-profile-menu" role="menu">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => setOpenProfileMenu(false)}
-                  >
-                    <Icon name="settings" size={15} />
-                    Settings
-                  </button>
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      toggleTheme();
-                      setOpenProfileMenu(false);
-                    }}
-                  >
-                    <Icon name="appearance" size={15} />
-                    Appearance
-                  </button>
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setOpenProfileMenu(false);
-                      window.history.back();
-                    }}
-                  >
-                    <Icon name="back" size={15} />
-                    Back
-                  </button>
-
-                  {signedIn ? (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="danger"
-                      onClick={() => {
-                        setOpenProfileMenu(false);
-                        handleLogout();
-                      }}
-                    >
-                      <Icon name="logout" size={15} />
-                      Logout
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setOpenProfileMenu(false);
-                        handleSignIn();
-                      }}
-                    >
-                      <Icon name="logout" size={15} />
-                      Sign in
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </aside>
-
-        <main className="antimate-main">
-          <section className="antimate-scroll">
-            {messages.length === 0 ? (
-              <div className="antimate-welcome">
-                <h1 className="antimate-welcome-title">
-                  {language === "rw" ? "Muraho." : "Hello."}
-                </h1>
-
-                <p className="antimate-welcome-sub">
-                  {language === "rw"
-                    ? "Ni iki twaganiraho uyu munsi?"
-                    : "What would you like to explore today?"}
-                </p>
-              </div>
-            ) : (
-              <div className="antimate-stream">
-                {messages.map((message) => {
-                  const isAssistant =
-                    message.role === "assistant";
-
-                  const statusLabel = isAssistant
-                    ? message.status === "completed"
-                      ? ""
-                      : formatStatus(message.status)
-                    : "";
-
-                  const showElapsed =
-                    isAssistant && message.streaming;
-
-                  return (
-                    <article
-                      key={message.id}
-                      className={`antimate-turn ${message.role}`}
-                    >
-                      {message.role === "user" ? (
-                        <div className="antimate-user-row">
-                          <p className="antimate-user-text">
-                            {message.text}
-                          </p>
-
-                          <button
-                            type="button"
-                            className="antimate-ghost-btn antimate-edit-q"
-                            onClick={() => editQuestion(message.id)}
-                            aria-label="Edit question"
-                            title="Edit question"
-                          >
-                            <Icon name="edit" size={14} />
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="antimate-answer">
-                          {statusLabel && (
-                            <div className="antimate-answer-meta">
-                              <span className="antimate-answer-status">
-                                {message.streaming && (
-                                  <span className="antimate-dot" />
-                                )}
-
-                                {statusLabel}
-
-                                {showElapsed && (
-                                  <span className="antimate-elapsed">
-                                    · {elapsed}s
-                                  </span>
-                                )}
-                              </span>
-                            </div>
-                          )}
-
-                          <IncrementalText
-                            text={message.text}
-                            images={message.images}
-                            messageId={message.id}
-                            streaming={Boolean(message.streaming)}
-                            onOpenImage={openImageLightbox}
-                          />
-
-                          {message.reasoningSummary && (
-                            <details className="antimate-details antimate-reasoning">
-                              <summary>Thinking summary</summary>
-                              <p>{message.reasoningSummary}</p>
-                            </details>
-                          )}
-
-                          <div className="antimate-answer-footer">
-                            <div className="antimate-tool-left">
-                              {message.toolView && (
-                                <details className="antimate-tool-text">
-                                  <summary>Tool activity</summary>
-
-                                  <pre>
-                                    {typeof message.toolView === "string"
-                                      ? message.toolView
-                                      : JSON.stringify(
-                                          message.toolView,
-                                          null,
-                                          2
-                                        )}
-                                  </pre>
-                                </details>
-                              )}
-                            </div>
-
-                            {!message.streaming &&
-                              (message.text ||
-                                message.images?.length > 0) && (
-                                <div className="antimate-answer-actions">
-                                  {language === "en" && (
-                                    <button
-                                      type="button"
-                                      className="antimate-ghost-btn"
-                                      onClick={() =>
-                                        speakMessage(message)
-                                      }
-                                      aria-label="Read answer aloud"
-                                      title={
-                                        speakingId === message.id
-                                          ? "Stop reading"
-                                          : "Read answer aloud"
-                                      }
-                                    >
-                                      <Icon
-                                        name={
-                                          speakingId === message.id
-                                            ? "speaker-off"
-                                            : "speaker"
-                                        }
-                                        size={15}
-                                      />
-                                    </button>
-                                  )}
-
-                                  <button
-                                    type="button"
-                                    className={`antimate-ghost-btn ${
-                                      likedIds.has(message.id)
-                                        ? "liked"
-                                        : ""
-                                    }`}
-                                    onClick={() =>
-                                      toggleLike(message.id)
-                                    }
-                                    aria-label="Like answer"
-                                    title="Like"
-                                    aria-pressed={likedIds.has(message.id)}
-                                  >
-                                    <Icon
-                                      name={
-                                        likedIds.has(message.id)
-                                          ? "like-filled"
-                                          : "like"
-                                      }
-                                      size={15}
-                                    />
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    className="antimate-ghost-btn"
-                                    onClick={() => copyMessage(message)}
-                                    aria-label="Copy response"
-                                    title="Copy"
-                                  >
-                                    <Icon
-                                      name={
-                                        copiedId === message.id
-                                          ? "check"
-                                          : "copy"
-                                      }
-                                      size={15}
-                                    />
-                                  </button>
-                                </div>
-                              )}
-                          </div>
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
-
-                <div ref={bottomRef} />
-              </div>
-            )}
-          </section>
-
-          <footer className="antimate-composer-wrap">
-            {error && (
-              <div className="antimate-error">
-                <span>{error}</span>
-
-                <button
-                  type="button"
-                  onClick={() => setError("")}
-                  aria-label="Dismiss"
-                >
-                  <Icon name="close" size={14} />
-                </button>
-              </div>
-            )}
-
-            <form
-              className="antimate-composer"
-              onSubmit={handleSubmit}
-            >
-              <textarea
-                ref={inputRef}
-                value={input}
-                onChange={(event) => setInput(event.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder={
-                  language === "rw"
-                    ? "Andika ubutumwa…"
-                    : listening
-                    ? "Listening… speak now"
-                    : "Message ANTIMATE…"
-                }
-                rows={1}
-                maxLength={MAX_MESSAGE_LENGTH}
-                disabled={busy}
-              />
-
-              <div className="antimate-composer-row">
-                {language === "en" && sttSupported && (
-                  <button
-                    type="button"
-                    className={`antimate-ghost-btn antimate-mic ${
-                      listening ? "listening" : ""
-                    }`}
-                    onClick={toggleListening}
-                    disabled={busy}
-                    aria-label={
-                      listening ? "Stop dictation" : "Start dictation"
-                    }
-                    title={
-                      listening ? "Stop dictation" : "Dictate"
-                    }
-                  >
-                    <Icon
-                      name={listening ? "mic-off" : "mic"}
-                      size={17}
-                    />
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  className={`antimate-chip ${
-                    thinkingEnabled ? "on" : ""
-                  }`}
-                  onClick={toggleThinking}
-                  disabled={busy || !signedIn}
-                  aria-pressed={thinkingEnabled}
-                  title={
-                    signedIn
-                      ? "Thinking mode"
-                      : "Sign in to use Thinking mode"
-                  }
-                >
-                  <Icon name="brain" size={15} />
-                  <span>Thinking</span>
-                </button>
-
-                <div className="antimate-composer-meta">
-                  <select
-                    className="antimate-select"
-                    value={language}
-                    onChange={(event) =>
-                      setLanguage(event.target.value)
-                    }
-                    disabled={busy}
-                    aria-label="Language"
-                  >
-                    <option value="rw">RW</option>
-                    <option value="en">EN</option>
-                  </select>
-
-                  {busy && (
-                    <span className="antimate-inline-status">
-                      <span className="antimate-dot" />
-                      {stopRequested ? "Stopping" : "Generating"} ·{" "}
-                      {elapsed}s
-                    </span>
-                  )}
-
-                  <span className="antimate-count">
-                    {input.length}/{MAX_MESSAGE_LENGTH}
-                  </span>
-                </div>
-
-                {busy ? (
-                  <button
-                    type="button"
-                    className="antimate-send antimate-stop"
-                    onClick={stopGeneration}
-                    disabled={stopRequested}
-                    aria-label="Stop generation"
-                    title="Stop generation"
-                  >
-                    <Icon name="stop" size={17} />
-                  </button>
-                ) : (
-                  <button
-                    type="submit"
-                    className="antimate-send"
-                    disabled={!input.trim()}
-                    aria-label="Send message"
-                    title="Send message"
-                  >
-                    <Icon name="send" size={17} />
-                  </button>
-                )}
-              </div>
-            </form>
-
-            <p className="antimate-hint">
-              {language === "rw"
-                ? "Enter wohereza · Shift+Enter umurongo mushya"
-                : "Enter to send · Shift+Enter for a new line"}
-            </p>
-
-            {!signedIn && (
-              <p className="antimate-hint">
-                Guest mode · Your chat is temporary and will disappear
-                when you leave or refresh this page.
-              </p>
-            )}
-          </footer>
-        </main>
-      </div>
-
-      <ImageLightbox image={lightboxImage} onClose={closeImageLightbox} />
+        theme={theme}
+      />
+
+      <DetailItem
+        label="Status"
+        value={
+          point.status ||
+          point.deviceStatus ||
+          "Telemetry received"
+        }
+        theme={theme}
+      />
     </div>
   );
+}
+
+/* =====================================================
+   DETAIL ITEM
+===================================================== */
+
+function DetailItem({
+  label,
+  value,
+  valueColor,
+  theme,
+}) {
+  return (
+    <div
+      style={{
+        ...styles.detailItem,
+        borderBottom: `1px solid ${theme.border}`,
+      }}
+    >
+      <span
+        style={{
+          ...styles.detailLabel,
+          color: theme.muted,
+        }}
+      >
+        {label}
+      </span>
+
+      <strong
+        style={{
+          ...styles.detailValue,
+          color:
+            valueColor || theme.text,
+        }}
+      >
+        {value}
+      </strong>
+    </div>
+  );
+}
+
+/* =====================================================
+   HELPERS
+===================================================== */
+
+function downsample(
+  records,
+  maxPoints
+) {
+  if (
+    records.length <=
+    maxPoints
+  ) {
+    return records;
+  }
+
+  const step =
+    (records.length - 1) /
+    (maxPoints - 1);
+
+  const result = [];
+
+  for (
+    let i = 0;
+    i < maxPoints;
+    i++
+  ) {
+    result.push(
+      records[
+        Math.round(i * step)
+      ]
+    );
+  }
+
+  return result;
+}
+
+function getXAxisLabels(
+  data,
+  range
+) {
+  if (!data.length) {
+    return [];
+  }
+
+  const count = 6;
+  const result = [];
+
+  for (
+    let i = 0;
+    i < count;
+    i++
+  ) {
+    const index = Math.round(
+      (i /
+        (count - 1)) *
+        (data.length - 1)
+    );
+
+    const item = data[index];
+
+    if (!item) continue;
+
+    const date =
+      new Date(
+        item.createdAt
+      );
+
+    let label;
+
+    if (range === "day") {
+      label =
+        date.toLocaleTimeString(
+          [],
+          {
+            hour: "2-digit",
+            minute: "2-digit",
+          }
+        );
+    } else if (
+      range === "week"
+    ) {
+      label =
+        date.toLocaleDateString(
+          [],
+          {
+            weekday: "short",
+            month: "short",
+            day: "numeric",
+          }
+        );
+    } else {
+      label =
+        date.toLocaleDateString(
+          [],
+          {
+            month: "short",
+            day: "numeric",
+          }
+        );
+    }
+
+    result.push({
+      index,
+      label,
+    });
+  }
+
+  return result;
+}
+
+function formatDateTime(
+  value
+) {
+  if (!value) {
+    return "—";
+  }
+
+  return new Date(
+    value
+  ).toLocaleString([], {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
+/* =====================================================
+   STYLES
+===================================================== */
+
+const styles = {
+  page: {
+    minHeight: "100vh",
+    padding: "16px",
+    paddingBottom: "100px",
+    fontFamily:
+      "Inter, system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
+    boxSizing: "border-box",
+  },
+
+  content: {
+    maxWidth: "900px",
+    margin: "0 auto",
+  },
+
+  header: {
+    display: "flex",
+    justifyContent:
+      "space-between",
+    alignItems: "center",
+    gap: "16px",
+    marginBottom: "20px",
+  },
+
+  title: {
+    margin: 0,
+    fontSize: "22px",
+    fontWeight: 800,
+    letterSpacing: "-0.02em",
+  },
+
+  subtitle: {
+    margin: "4px 0 0",
+    fontSize: "11px",
+  },
+
+  refresh: {
+    border: "1px solid #2563eb",
+    background: "#2563eb",
+    color: "#ffffff",
+    borderRadius: "8px",
+    padding: "8px 14px",
+    fontSize: "12px",
+    fontWeight: 700,
+    cursor: "pointer",
+    whiteSpace: "nowrap",
+  },
+
+  loadingLine: {
+    padding:
+      "10px 0",
+    fontSize: "11px",
+    marginBottom: "12px",
+  },
+
+  error: {
+    padding:
+      "10px 0",
+    marginBottom: "12px",
+    color: "#ef4444",
+    fontSize: "12px",
+  },
+
+  lockSection: {
+    display: "flex",
+    alignItems: "center",
+    gap: "18px",
+    padding: "28px 0",
+  },
+
+  lockIcon: {
+    fontSize: "32px",
+    flexShrink: 0,
+  },
+
+  lockTitle: {
+    margin: "0 0 6px",
+    fontSize: "17px",
+  },
+
+  lockText: {
+    margin: 0,
+    fontSize: "12px",
+    lineHeight: 1.6,
+  },
+
+  currentPlan: {
+    marginTop: "10px",
+    fontSize: "11px",
+  },
+
+  rangeSection: {
+    padding:
+      "12px 0 16px",
+  },
+
+  rangeHeader: {
+    display: "flex",
+    justifyContent:
+      "space-between",
+    alignItems: "center",
+    marginBottom: "10px",
+  },
+
+  rangeLabel: {
+    fontSize: "10px",
+    textTransform:
+      "uppercase",
+    letterSpacing:
+      "0.08em",
+    fontWeight: 700,
+  },
+
+  rangeScroll: {
+    display: "flex",
+    gap: "6px",
+    overflowX: "auto",
+    paddingBottom: "2px",
+  },
+
+  rangeButton: {
+    flexShrink: 0,
+    borderRadius: "7px",
+    padding:
+      "6px 11px",
+    fontSize: "11px",
+    fontWeight: 600,
+    cursor: "pointer",
+    whiteSpace:
+      "nowrap",
+  },
+
+  summary: {
+    display: "grid",
+    gridTemplateColumns:
+      "repeat(4, minmax(0, 1fr))",
+    gap: "18px",
+    padding:
+      "18px 0",
+  },
+
+  metric: {
+    minWidth: 0,
+  },
+
+  metricLabel: {
+    display: "block",
+    fontSize: "10px",
+    lineHeight: 1.4,
+    marginBottom: "5px",
+  },
+
+  metricValue: {
+    display: "block",
+    fontSize: "18px",
+    fontWeight: 800,
+    lineHeight: 1.2,
+  },
+
+  analysisSection: {
+    paddingTop: "6px",
+  },
+
+  sectionHeader: {
+    display: "flex",
+    justifyContent:
+      "space-between",
+    alignItems:
+      "flex-start",
+    gap: "12px",
+    marginBottom: "12px",
+  },
+
+  sectionTitle: {
+    margin: 0,
+    fontSize: "15px",
+    fontWeight: 800,
+  },
+
+  sectionDescription: {
+    margin:
+      "3px 0 0",
+    fontSize: "11px",
+    lineHeight: 1.5,
+  },
+
+  recordCount: {
+    fontSize: "10px",
+    whiteSpace:
+      "nowrap",
+  },
+
+  chartContainer: {
+    padding:
+      "12px 0 0",
+  },
+
+  chartLegend: {
+    display: "flex",
+    justifyContent:
+      "flex-end",
+    gap: "14px",
+    fontSize: "10px",
+    marginBottom: "4px",
+  },
+
+  legendLine: {
+    width: "18px",
+    height: "3px",
+    display:
+      "inline-block",
+    borderRadius: "2px",
+    marginRight: "5px",
+    verticalAlign:
+      "middle",
+  },
+
+  svgWrapper: {
+    width: "100%",
+    overflowX:
+      "auto",
+    overflowY:
+      "hidden",
+  },
+
+  svg: {
+    width: "100%",
+    minWidth: "620px",
+    height: "auto",
+    display: "block",
+    touchAction:
+      "none",
+  },
+
+  selectedTelemetry: {
+    display: "flex",
+    justifyContent:
+      "space-between",
+    alignItems:
+      "center",
+    gap: "16px",
+    padding:
+      "12px 0",
+  },
+
+  selectedDate: {
+    display: "block",
+    fontSize: "10px",
+    marginBottom:
+      "3px",
+  },
+
+  selectedTitle: {
+    display: "block",
+    fontSize: "11px",
+  },
+
+  selectedValues: {
+    display: "flex",
+    gap: "14px",
+    fontSize: "12px",
+    whiteSpace:
+      "nowrap",
+  },
+
+  noData: {
+    padding:
+      "40px 0",
+    textAlign:
+      "center",
+    fontSize: "12px",
+  },
+
+  detailSection: {
+    marginTop: "24px",
+    padding:
+      "18px 0",
+  },
+
+  detailGrid: {
+    display: "grid",
+    gridTemplateColumns:
+      "repeat(2, minmax(0, 1fr))",
+    columnGap: "24px",
+  },
+
+  detailItem: {
+    display: "flex",
+    justifyContent:
+      "space-between",
+    alignItems:
+      "center",
+    gap: "12px",
+    padding:
+      "11px 0",
+  },
+
+  detailLabel: {
+    fontSize: "10px",
+    flexShrink: 0,
+  },
+
+  detailValue: {
+    fontSize: "11px",
+    textAlign:
+      "right",
+    wordBreak:
+      "break-word",
+  },
+
+  emptyDetail: {
+    padding:
+      "20px 0",
+    fontSize: "11px",
+  },
+
+  insightSection: {
+    display: "flex",
+    gap: "12px",
+    alignItems:
+      "flex-start",
+    padding:
+      "18px 0",
+  },
+
+  insightIndicator: {
+    width: "7px",
+    height: "7px",
+    borderRadius:
+      "50%",
+    marginTop: "5px",
+    flexShrink: 0,
+  },
+
+  insightTitle: {
+    fontSize: "12px",
+  },
+
+  insightText: {
+    margin:
+      "4px 0 0",
+    fontSize: "11px",
+    lineHeight: 1.5,
+  },
+};
+
+/* =====================================================
+   RESPONSIVE
+===================================================== */
+
+if (
+  typeof document !==
+  "undefined"
+) {
+  const styleId =
+    "analysis-responsive-styles";
+
+  if (
+    !document.getElementById(
+      styleId
+    )
+  ) {
+    const style =
+      document.createElement(
+        "style"
+      );
+
+    style.id = styleId;
+
+    style.textContent = `
+      @media (max-width: 700px) {
+        .analysis-summary-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 600px) {
+        body {
+          overflow-x: hidden;
+        }
+      }
+
+      @media (max-width: 520px) {
+        .analysis-detail-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    `;
+
+    document.head.appendChild(
+      style
+    );
+  }
 }

@@ -1,6 +1,6 @@
 /* =========================================================
    src/pages/AntimateAI.jsx
-   Full component — exports default `AntimateAI`
+   v8 — animated multi-colour logo, hover-to-show-sidebar-icon
    ========================================================= */
 
 import {
@@ -37,6 +37,12 @@ const Icon = {
     <svg viewBox="0 0 24 24" width="16" height="16" fill="none"
       stroke="currentColor" strokeWidth="2" strokeLinecap="round">
       <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  ),
+  Menu: () => (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path d="M4 7h16M4 12h16M4 17h16" />
     </svg>
   ),
   Plus: () => (
@@ -138,43 +144,104 @@ const Icon = {
 };
 
 /* =========================================================
-   AI LOGO
+   ANIMATED MULTI-COLOUR LOGO
+   ---------------------------------
+   Two behaviours:
+   - Idle: circular ring with 5 coloured segments flowing around it
+     (indigo, yellow, green, pink, blue). Clicking the ring does
+     nothing on its own — hover reveals the sidebar icon.
+   - Hover (or keyboard focus): ring fades, sidebar icon (☰) appears.
+     Clicking the icon toggles the sidebar.
    ========================================================= */
-function AiLogo({ onClick }) {
+function AnimatedLogo({ sidebarOpen, onToggleSidebar }) {
+  const [hovered, setHovered] = useState(false);
+
   return (
-    <button
-      type="button"
-      className="antimate-ai-logo"
-      aria-label="Open conversations"
-      onClick={onClick}
-      title="Open conversations"
+    <div
+      className={`antimate-logo ${hovered ? "hovered" : ""}`}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setHovered(true)}
+      onBlur={() => setHovered(false)}
     >
-      <svg viewBox="0 0 40 40" width="26" height="26" aria-hidden="true">
-        <g className="antimate-ai-ring-outer">
-          <ellipse cx="20" cy="20" rx="17" ry="7" fill="none"
-            stroke="currentColor" strokeWidth="1.6" opacity="0.9" />
-        </g>
-        <g className="antimate-ai-ring-inner">
-          <ellipse cx="20" cy="20" rx="7" ry="17" fill="none"
-            stroke="currentColor" strokeWidth="1.6" opacity="0.9" />
-        </g>
-        <circle cx="20" cy="20" r="4.2" fill="currentColor" />
-        <circle cx="20" cy="20" r="4.2" fill="none"
-          stroke="currentColor" strokeWidth="1.2" opacity="0.5" />
+      {/* Ring (idle state) */}
+      <svg
+        className="antimate-logo-ring"
+        viewBox="0 0 40 40"
+        width="34"
+        height="34"
+        aria-hidden="true"
+      >
+        <defs>
+          {/* Indigo → yellow → green → pink → blue → back */}
+          <linearGradient id="antimate-rainbow" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%"   stopColor="#6366f1" />
+            <stop offset="25%"  stopColor="#fbbf24" />
+            <stop offset="50%"  stopColor="#22c55e" />
+            <stop offset="75%"  stopColor="#ec4899" />
+            <stop offset="100%" stopColor="#3b82f6" />
+          </linearGradient>
+          <linearGradient id="antimate-rainbow-2" x1="1" y1="0" x2="0" y2="1">
+            <stop offset="0%"   stopColor="#3b82f6" />
+            <stop offset="50%"  stopColor="#ec4899" />
+            <stop offset="100%" stopColor="#6366f1" />
+          </linearGradient>
+        </defs>
+        <circle
+          cx="20" cy="20" r="16"
+          fill="none"
+          stroke="url(#antimate-rainbow)"
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeDasharray="20 80"
+          className="antimate-ring-seg-1"
+        />
+        <circle
+          cx="20" cy="20" r="16"
+          fill="none"
+          stroke="url(#antimate-rainbow-2)"
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeDasharray="20 80"
+          strokeDashoffset="50"
+          className="antimate-ring-seg-2"
+        />
+        <circle
+          cx="20" cy="20" r="16"
+          fill="none"
+          stroke="url(#antimate-rainbow)"
+          strokeWidth="2"
+          strokeLinecap="round"
+          opacity="0.55"
+          strokeDasharray="6 94"
+          strokeDashoffset="25"
+          className="antimate-ring-seg-3"
+        />
       </svg>
-    </button>
+
+      {/* Sidebar icon (hover state) */}
+      <button
+        type="button"
+        className="antimate-logo-menu"
+        aria-label={sidebarOpen ? "Close sidebar" : "Open sidebar"}
+        aria-expanded={sidebarOpen}
+        onClick={onToggleSidebar}
+        tabIndex={hovered ? 0 : -1}
+      >
+        {sidebarOpen ? <Icon.Close /> : <Icon.Menu />}
+      </button>
+    </div>
   );
 }
 
 /* =========================================================
-   DEFAULT EXPORT — name matches folder convention
+   MAIN
    ========================================================= */
 export default function AntimateAI() {
   const [theme, setTheme] = useState(readTheme);
   const isDark = theme === "dark";
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const hoverTimer = useRef(null);
 
   const [conversations, setConversations] = useState([]);
   const [activeId, setActiveId] = useState(null);
@@ -226,7 +293,7 @@ export default function AntimateAI() {
     if (!sidebarOpen) return;
     const onClick = (e) => {
       const aside = document.querySelector(".antimate-sidebar");
-      const trigger = document.querySelector(".antimate-ai-logo");
+      const trigger = document.querySelector(".antimate-logo-menu");
       if (!aside) return;
       if (aside.contains(e.target)) return;
       if (trigger && trigger.contains(e.target)) return;
@@ -264,20 +331,6 @@ export default function AntimateAI() {
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
     if (nearBottom) el.scrollTop = el.scrollHeight;
   }, [messages]);
-
-  const handleLogoEnter = useCallback(() => {
-    clearTimeout(hoverTimer.current);
-    hoverTimer.current = setTimeout(() => setSidebarOpen(true), 120);
-  }, []);
-
-  const handleLogoLeave = useCallback(() => {
-    clearTimeout(hoverTimer.current);
-    hoverTimer.current = setTimeout(() => {
-      const aside = document.querySelector(".antimate-sidebar");
-      if (aside && aside.matches(":hover")) return;
-      setSidebarOpen(false);
-    }, 220);
-  }, []);
 
   const toggleMic = useCallback(() => {
     if (typeof window === "undefined") return;
@@ -420,12 +473,11 @@ export default function AntimateAI() {
     <div className={`antimate-app ${isDark ? "dark" : "light"}`}>
       <div className="antimate-topbar">
         <div className="antimate-topbar-left">
-          <div
-            className="antimate-logo-wrap"
-            onMouseEnter={handleLogoEnter}
-            onMouseLeave={handleLogoLeave}
-          >
-            <AiLogo onClick={() => setSidebarOpen((v) => !v)} />
+          <div className="antimate-logo-wrap">
+            <AnimatedLogo
+              sidebarOpen={sidebarOpen}
+              onToggleSidebar={() => setSidebarOpen((v) => !v)}
+            />
             <span className="antimate-logo-text">ANTIMATE</span>
           </div>
         </div>
@@ -458,7 +510,6 @@ export default function AntimateAI() {
         <aside
           className={`antimate-sidebar ${sidebarOpen ? "open" : "closed"}`}
           aria-hidden={!sidebarOpen}
-          onMouseLeave={handleLogoLeave}
         >
           <button type="button" className="antimate-new-chat" onClick={newChat} disabled={sending}>
             <Icon.Plus />

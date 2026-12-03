@@ -1,11 +1,11 @@
 /* =========================================================
-   ANTIMATE AI — v5 (image pairing, lightbox, reasoning)
-   FULL FIXED VERSION
+   ANTIMATE AI — v6
    Fixes:
-   1. Reasoning appears on the LEFT, actions on the RIGHT.
-   2. Sidebar CLOSED by default on first load.
-   3. Fully responsive down to 320px (phones, small phones, tablets).
-   4. LIGHT mode is the default.
+   - Owns its own theme state. DEFAULT = LIGHT. No external context.
+   - Sidebar starts CLOSED. Opens on hover/click of the AI logo.
+   - No hamburger / three-lines button.
+   - Animated Meta-style AI logo used as the sidebar trigger.
+   - Fully responsive down to 320px.
    ========================================================= */
 
 import {
@@ -21,42 +21,23 @@ const API_URL =
   import.meta.env.VITE_API_URL ||
   "https://brooder-backend.onrender.com";
 
-const STORAGE_KEYS = {
-  THEME: "antimate.theme",
-  TOKEN: "token",
-};
+const THEME_KEY = "antimate.theme";
 
-const IS_BROWSER = typeof window !== "undefined";
-
-function readStoredTheme() {
-  if (!IS_BROWSER) return "light";
+function readTheme() {
+  if (typeof window === "undefined") return "light";
   try {
-    const value = window.localStorage.getItem(STORAGE_KEYS.THEME);
-    return value === "dark" ? "dark" : "light";
+    return window.localStorage.getItem(THEME_KEY) === "dark"
+      ? "dark"
+      : "light";
   } catch {
     return "light";
   }
 }
 
-function readStoredToken() {
-  if (!IS_BROWSER) return "";
-  try {
-    return window.localStorage.getItem(STORAGE_KEYS.TOKEN) || "";
-  } catch {
-    return "";
-  }
-}
-
 /* =========================================================
-   ICONS (inline, no external deps)
+   ICONS
    ========================================================= */
 const Icon = {
-  Menu: () => (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-      <path d="M4 6h16M4 12h16M4 18h16" />
-    </svg>
-  ),
   Close: () => (
     <svg viewBox="0 0 24 24" width="16" height="16" fill="none"
       stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -112,14 +93,6 @@ const Icon = {
       <path d="M9 19l3-5H6l2-10h9v10l-3 5z" />
     </svg>
   ),
-  Edit: () => (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-      strokeLinejoin="round">
-      <path d="M12 20h9" />
-      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
-    </svg>
-  ),
   Send: () => (
     <svg viewBox="0 0 24 24" width="16" height="16" fill="none"
       stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"
@@ -170,38 +143,63 @@ const Icon = {
 };
 
 /* =========================================================
-   HELPERS
+   ANIMATED AI LOGO (Meta-style orbit)
+   Used as the sidebar trigger. Hover or click to open.
    ========================================================= */
-function relativeTime(value) {
-  if (!value) return "";
-  const then = new Date(value).getTime();
-  if (!Number.isFinite(then)) return "";
-  const diff = Math.max(0, Date.now() - then);
-  const minutes = Math.floor(diff / 60000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
-}
-
-function truncate(value, max = 32) {
-  const text = String(value ?? "").trim();
-  if (text.length <= max) return text;
-  return text.slice(0, max - 1) + "…";
+function AiLogo({ onClick }) {
+  return (
+    <button
+      type="button"
+      className="antimate-ai-logo"
+      aria-label="Open conversations"
+      onClick={onClick}
+      title="Open conversations"
+    >
+      <svg viewBox="0 0 40 40" width="26" height="26" aria-hidden="true">
+        {/* Outer rotating ring */}
+        <g className="antimate-ai-ring-outer">
+          <ellipse
+            cx="20" cy="20" rx="17" ry="7"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            opacity="0.9"
+          />
+        </g>
+        {/* Inner counter-rotating ring */}
+        <g className="antimate-ai-ring-inner">
+          <ellipse
+            cx="20" cy="20" rx="7" ry="17"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            opacity="0.9"
+          />
+        </g>
+        {/* Center orb */}
+        <circle cx="20" cy="20" r="4.2" fill="currentColor" />
+        <circle
+          cx="20" cy="20" r="4.2"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.2"
+          opacity="0.5"
+        />
+      </svg>
+    </button>
+  );
 }
 
 /* =========================================================
-   MAIN COMPONENT
+   MAIN
    ========================================================= */
 export default function AntimateApp() {
-  // 4. LIGHT mode is the default. Only `dark` overrides it.
-  const [theme, setTheme] = useState(() => readStoredTheme());
+  const [theme, setTheme] = useState(readTheme);
   const isDark = theme === "dark";
 
-  // 2. Sidebar starts CLOSED. No effect opens it.
+  // CLOSED by default. No effect opens it.
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const hoverTimer = useRef(null);
 
   const [conversations, setConversations] = useState([]);
   const [activeId, setActiveId] = useState(null);
@@ -226,37 +224,53 @@ export default function AntimateApp() {
   const recognitionRef = useRef(null);
   const startedAtRef = useRef(0);
 
-  const token = useMemo(() => readStoredToken(), []);
+  const token = useMemo(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      return window.localStorage.getItem("token") || "";
+    } catch {
+      return "";
+    }
+  }, []);
 
   /* -------- theme persistence -------- */
   useEffect(() => {
-    if (!IS_BROWSER) return;
+    if (typeof window === "undefined") return;
     try {
-      window.localStorage.setItem(STORAGE_KEYS.THEME, theme);
-    } catch {
-      /* ignore */
-    }
+      window.localStorage.setItem(THEME_KEY, theme);
+    } catch { /* ignore */ }
   }, [theme]);
 
-  /* -------- close sidebar on route/mobile reflow -------- */
+  /* -------- close sidebar on mobile resize -------- */
   useEffect(() => {
-    if (!IS_BROWSER) return;
+    if (typeof window === "undefined") return;
     const onResize = () => {
-      if (window.innerWidth < 820) {
-        setSidebarOpen(false);
-      }
+      if (window.innerWidth < 820) setSidebarOpen(false);
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  /* -------- lock body scroll behind lightbox -------- */
+  /* -------- close sidebar on outside click (desktop) -------- */
   useEffect(() => {
-    if (!IS_BROWSER) return;
-    document.body.style.overflow = lightbox ? "hidden" : "";
-    return () => {
-      document.body.style.overflow = "";
+    if (!sidebarOpen) return;
+    const onClick = (e) => {
+      const aside = document.querySelector(".antimate-sidebar");
+      const trigger = document.querySelector(".antimate-ai-logo");
+      if (!aside) return;
+      if (aside.contains(e.target)) return;
+      if (trigger && trigger.contains(e.target)) return;
+      setSidebarOpen(false);
     };
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, [sidebarOpen]);
+
+  /* -------- lock body scroll for lightbox -------- */
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    document.body.style.overflow = lightbox ? "hidden" : "";
+    return () => { document.body.style.overflow = ""; };
   }, [lightbox]);
 
   /* -------- autosize textarea -------- */
@@ -267,12 +281,9 @@ export default function AntimateApp() {
     el.style.height = Math.min(el.scrollHeight, 200) + "px";
   }, [draft]);
 
-  /* -------- elapsed timer while sending -------- */
+  /* -------- elapsed timer -------- */
   useEffect(() => {
-    if (!sending) {
-      setElapsed(0);
-      return;
-    }
+    if (!sending) { setElapsed(0); return; }
     startedAtRef.current = Date.now();
     const id = setInterval(() => {
       setElapsed(Math.floor((Date.now() - startedAtRef.current) / 1000));
@@ -280,64 +291,61 @@ export default function AntimateApp() {
     return () => clearInterval(id);
   }, [sending]);
 
-  /* -------- auto-scroll on new content -------- */
+  /* -------- auto scroll -------- */
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
-    if (nearBottom) {
-      el.scrollTop = el.scrollHeight;
-    }
+    if (nearBottom) el.scrollTop = el.scrollHeight;
   }, [messages]);
 
-  /* -------- voice input (Web Speech API) -------- */
+  /* -------- hover handlers on the AI logo -------- */
+  const handleLogoEnter = useCallback(() => {
+    clearTimeout(hoverTimer.current);
+    hoverTimer.current = setTimeout(() => setSidebarOpen(true), 120);
+  }, []);
+
+  const handleLogoLeave = useCallback(() => {
+    clearTimeout(hoverTimer.current);
+    // Small delay so moving the cursor into the sidebar doesn't close it.
+    hoverTimer.current = setTimeout(() => {
+      const aside = document.querySelector(".antimate-sidebar");
+      if (aside && aside.matches(":hover")) return;
+      setSidebarOpen(false);
+    }, 220);
+  }, []);
+
+  /* -------- voice -------- */
   const toggleMic = useCallback(() => {
-    if (!IS_BROWSER) return;
-    const SpeechRecognition =
-      window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      setError("Voice input is not available in this browser.");
-      return;
-    }
+    if (typeof window === "undefined") return;
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { setError("Voice input is not available in this browser."); return; }
     if (micActive && recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch {
-        /* ignore */
-      }
+      try { recognitionRef.current.stop(); } catch {}
       setMicActive(false);
       return;
     }
-    const recognition = new SpeechRecognition();
-    recognition.continuous = false;
-    recognition.interimResults = true;
-    recognition.lang =
-      language === "Kinyarwanda" ? "rw-RW" : "en-US";
-
-    recognition.onresult = (event) => {
-      let transcript = "";
+    const rec = new SR();
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.lang = language === "Kinyarwanda" ? "rw-RW" : "en-US";
+    rec.onresult = (event) => {
+      let t = "";
       for (let i = event.resultIndex; i < event.results.length; i++) {
-        transcript += event.results[i][0].transcript;
+        t += event.results[i][0].transcript;
       }
-      setDraft((prev) => (prev ? prev + " " : "") + transcript.trim());
+      setDraft((prev) => (prev ? prev + " " : "") + t.trim());
     };
-    recognition.onerror = () => setMicActive(false);
-    recognition.onend = () => setMicActive(false);
-
-    recognitionRef.current = recognition;
-    try {
-      recognition.start();
-      setMicActive(true);
-    } catch {
-      setError("Could not start voice input.");
-    }
+    rec.onerror = () => setMicActive(false);
+    rec.onend = () => setMicActive(false);
+    recognitionRef.current = rec;
+    try { rec.start(); setMicActive(true); } catch { setError("Could not start voice input."); }
   }, [micActive, language]);
 
-  /* -------- send message -------- */
+  /* -------- send -------- */
   const send = useCallback(async () => {
     const text = draft.trim();
     if (!text || sending) return;
-
     setError("");
     setDraft("");
     setSending(true);
@@ -351,7 +359,7 @@ export default function AntimateApp() {
     abortRef.current = controller;
 
     try {
-      const response = await fetch(`${API_URL}/api/chat`, {
+      const res = await fetch(`${API_URL}/api/chat`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -365,16 +373,13 @@ export default function AntimateApp() {
         }),
         signal: controller.signal,
       });
-
-      if (!response.ok || !response.body) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.message || `Request failed (${response.status})`);
+      if (!res.ok || !res.body) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.message || `Request failed (${res.status})`);
       }
-
-      const reader = response.body.getReader();
+      const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
-
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
@@ -388,16 +393,11 @@ export default function AntimateApp() {
           return next;
         });
       }
-
       setMessages((prev) => {
         const next = [...prev];
         const last = next[next.length - 1];
         if (last && last.role === "assistant") {
-          next[next.length - 1] = {
-            ...last,
-            pending: false,
-            createdAt: new Date().toISOString(),
-          };
+          next[next.length - 1] = { ...last, pending: false, createdAt: new Date().toISOString() };
         }
         return next;
       });
@@ -407,11 +407,7 @@ export default function AntimateApp() {
           const next = [...prev];
           const last = next[next.length - 1];
           if (last && last.role === "assistant") {
-            next[next.length - 1] = {
-              ...last,
-              pending: false,
-              text: last.text || "Generation stopped.",
-            };
+            next[next.length - 1] = { ...last, pending: false, text: last.text || "Generation stopped." };
           }
           return next;
         });
@@ -420,9 +416,7 @@ export default function AntimateApp() {
         setMessages((prev) => {
           const next = [...prev];
           const last = next[next.length - 1];
-          if (last && last.role === "assistant" && !last.text) {
-            next.pop();
-          }
+          if (last && last.role === "assistant" && !last.text) next.pop();
           return next;
         });
       }
@@ -432,84 +426,49 @@ export default function AntimateApp() {
     }
   }, [draft, sending, activeId, token, deepThinking, language]);
 
-  const stop = useCallback(() => {
-    abortRef.current?.abort();
-  }, []);
+  const stop = useCallback(() => abortRef.current?.abort(), []);
 
-  /* -------- conversation helpers -------- */
+  /* -------- helpers -------- */
   const newChat = useCallback(() => {
-    setActiveId(null);
-    setMessages([]);
-    setDraft("");
-    setError("");
-    if (IS_BROWSER && window.innerWidth < 820) setSidebarOpen(false);
+    setActiveId(null); setMessages([]); setDraft(""); setError("");
+    if (typeof window !== "undefined" && window.innerWidth < 820) setSidebarOpen(false);
   }, []);
 
   const openConversation = useCallback((id) => {
     setActiveId(id);
-    if (IS_BROWSER && window.innerWidth < 820) setSidebarOpen(false);
+    if (typeof window !== "undefined" && window.innerWidth < 820) setSidebarOpen(false);
   }, []);
 
   const toggleLike = useCallback((id) => {
-    setLikedIds((prev) => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
-    setDislikedIds((prev) => {
-      if (!prev.has(id)) return prev;
-      const next = new Set(prev);
-      next.delete(id);
-      return next;
-    });
+    setLikedIds((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+    setDislikedIds((prev) => { if (!prev.has(id)) return prev; const n = new Set(prev); n.delete(id); return n; });
   }, []);
-
   const toggleDislike = useCallback((id) => {
-    setDislikedIds((prev) => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
-    setLikedIds((prev) => {
-      if (!prev.has(id)) return prev;
-      const next = new Set(prev);
-      next.delete(id);
-      return next;
-    });
+    setDislikedIds((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+    setLikedIds((prev) => { if (!prev.has(id)) return prev; const n = new Set(prev); n.delete(id); return n; });
   }, []);
 
   const copyMessage = useCallback(async (text) => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      /* ignore */
-    }
+    try { await navigator.clipboard.writeText(text); } catch {}
   }, []);
 
-  /* -------- derived -------- */
   const hasMessages = messages.length > 0;
-  const activeConversation =
-    conversations.find((c) => c.id === activeId) || null;
+  const activeConversation = conversations.find((c) => c.id === activeId) || null;
 
   /* =========================================================
      RENDER
      ========================================================= */
   return (
     <div className={`antimate-app ${isDark ? "dark" : "light"}`}>
-      {/* TOPBAR */}
+      {/* TOPBAR — no hamburger; AI logo is the sidebar trigger */}
       <div className="antimate-topbar">
         <div className="antimate-topbar-left">
-          <button
-            type="button"
-            className="antimate-ghost-btn"
-            aria-label={sidebarOpen ? "Close sidebar" : "Open sidebar"}
-            aria-expanded={sidebarOpen}
-            onClick={() => setSidebarOpen((v) => !v)}
+          <div
+            className="antimate-logo-wrap"
+            onMouseEnter={handleLogoEnter}
+            onMouseLeave={handleLogoLeave}
           >
-            {sidebarOpen ? <Icon.Close /> : <Icon.Menu />}
-          </button>
-          <div className="antimate-logo">
-            <div className="antimate-logo-mark">A</div>
+            <AiLogo onClick={() => setSidebarOpen((v) => !v)} />
             <span className="antimate-logo-text">ANTIMATE</span>
           </div>
         </div>
@@ -517,7 +476,7 @@ export default function AntimateApp() {
         <div className="antimate-topbar-center">
           {activeConversation && (
             <span className="antimate-convo-name">
-              {truncate(activeConversation.title, 44)}
+              {activeConversation.title?.slice(0, 44) || ""}
             </span>
           )}
         </div>
@@ -544,17 +503,12 @@ export default function AntimateApp() {
 
       {/* BODY */}
       <div className="antimate-body">
-        {/* SIDEBAR */}
         <aside
           className={`antimate-sidebar ${sidebarOpen ? "open" : "closed"}`}
           aria-hidden={!sidebarOpen}
+          onMouseLeave={handleLogoLeave}
         >
-          <button
-            type="button"
-            className="antimate-new-chat"
-            onClick={newChat}
-            disabled={sending}
-          >
+          <button type="button" className="antimate-new-chat" onClick={newChat} disabled={sending}>
             <Icon.Plus />
             New chat
           </button>
@@ -566,9 +520,7 @@ export default function AntimateApp() {
               conversations.map((c) => (
                 <div
                   key={c.id}
-                  className={`antimate-convo-row ${
-                    c.id === activeId ? "active" : ""
-                  }`}
+                  className={`antimate-convo-row ${c.id === activeId ? "active" : ""}`}
                 >
                   {renamingId === c.id ? (
                     <form
@@ -577,9 +529,7 @@ export default function AntimateApp() {
                         e.preventDefault();
                         setConversations((prev) =>
                           prev.map((x) =>
-                            x.id === c.id
-                              ? { ...x, title: renameValue || x.title }
-                              : x
+                            x.id === c.id ? { ...x, title: renameValue || x.title } : x
                           )
                         );
                         setRenamingId(null);
@@ -592,9 +542,7 @@ export default function AntimateApp() {
                         onChange={(e) => setRenameValue(e.target.value)}
                         onBlur={() => setRenamingId(null)}
                       />
-                      <button type="submit" aria-label="Confirm">
-                        <Icon.Check />
-                      </button>
+                      <button type="submit" aria-label="Confirm"><Icon.Check /></button>
                     </form>
                   ) : (
                     <>
@@ -604,65 +552,35 @@ export default function AntimateApp() {
                         onClick={() => openConversation(c.id)}
                         disabled={sending}
                       >
-                        {c.pinned && (
-                          <span className="antimate-pin">
-                            <Icon.Pin />
-                          </span>
-                        )}
-                        <span className="antimate-convo-title">
-                          {truncate(c.title, 26)}
-                        </span>
+                        {c.pinned && <span className="antimate-pin"><Icon.Pin /></span>}
+                        <span className="antimate-convo-title">{c.title?.slice(0, 26)}</span>
                       </button>
                       <div className="antimate-convo-menu-wrap">
                         <button
                           type="button"
                           className="antimate-convo-menu-btn"
-                          aria-haspopup="true"
-                          aria-expanded={openMenuId === c.id}
-                          onClick={() =>
-                            setOpenMenuId((v) => (v === c.id ? null : c.id))
-                          }
+                          onClick={() => setOpenMenuId((v) => (v === c.id ? null : c.id))}
                         >
                           <Icon.More />
                         </button>
                         {openMenuId === c.id && (
                           <div className="antimate-convo-menu" role="menu">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRenamingId(c.id);
-                                setRenameValue(c.title);
-                                setOpenMenuId(null);
-                              }}
-                            >
+                            <button onClick={() => { setRenamingId(c.id); setRenameValue(c.title); setOpenMenuId(null); }}>
                               Rename
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setConversations((prev) =>
-                                  prev.map((x) =>
-                                    x.id === c.id
-                                      ? { ...x, pinned: !x.pinned }
-                                      : x
-                                  )
-                                );
-                                setOpenMenuId(null);
-                              }}
-                            >
+                            <button onClick={() => {
+                              setConversations((prev) =>
+                                prev.map((x) => x.id === c.id ? { ...x, pinned: !x.pinned } : x)
+                              );
+                              setOpenMenuId(null);
+                            }}>
                               {c.pinned ? "Unpin" : "Pin"}
                             </button>
-                            <button
-                              type="button"
-                              className="danger"
-                              onClick={() => {
-                                setConversations((prev) =>
-                                  prev.filter((x) => x.id !== c.id)
-                                );
-                                if (activeId === c.id) newChat();
-                                setOpenMenuId(null);
-                              }}
-                            >
+                            <button className="danger" onClick={() => {
+                              setConversations((prev) => prev.filter((x) => x.id !== c.id));
+                              if (activeId === c.id) newChat();
+                              setOpenMenuId(null);
+                            }}>
                               Delete
                             </button>
                           </div>
@@ -683,15 +601,13 @@ export default function AntimateApp() {
           </div>
         </aside>
 
-        {/* MAIN */}
         <main className="antimate-main">
           <div className="antimate-scroll" ref={scrollRef}>
             {!hasMessages ? (
               <div className="antimate-welcome">
                 <h1 className="antimate-welcome-title">Hello, I'm ANTIMATE</h1>
                 <p className="antimate-welcome-sub">
-                  Ask me anything. I can search the web, find images, read pages,
-                  calculate and more.
+                  Ask me anything. I can search the web, find images, read pages, calculate and more.
                 </p>
               </div>
             ) : (
@@ -700,7 +616,6 @@ export default function AntimateApp() {
                   <Turn
                     key={m.id}
                     message={m}
-                    isDark={isDark}
                     sending={sending}
                     elapsed={elapsed}
                     liked={likedIds.has(m.id)}
@@ -708,7 +623,6 @@ export default function AntimateApp() {
                     onLike={() => toggleLike(m.id)}
                     onDislike={() => toggleDislike(m.id)}
                     onCopy={() => copyMessage(m.text)}
-                    onLightbox={setLightbox}
                   />
                 ))}
               </div>
@@ -719,9 +633,7 @@ export default function AntimateApp() {
             {error && (
               <div className="antimate-error" role="alert">
                 <span>{error}</span>
-                <button type="button" onClick={() => setError("")}>
-                  <Icon.Close />
-                </button>
+                <button type="button" onClick={() => setError("")}><Icon.Close /></button>
               </div>
             )}
 
@@ -744,9 +656,7 @@ export default function AntimateApp() {
               <div className="antimate-composer-row">
                 <button
                   type="button"
-                  className={`antimate-chip ${
-                    deepThinking ? "on" : ""
-                  }`}
+                  className={`antimate-chip ${deepThinking ? "on" : ""}`}
                   onClick={() => setDeepThinking((v) => !v)}
                   disabled={sending}
                   aria-pressed={deepThinking}
@@ -756,9 +666,7 @@ export default function AntimateApp() {
 
                 <button
                   type="button"
-                  className={`antimate-ghost-btn antimate-mic ${
-                    micActive ? "listening" : ""
-                  }`}
+                  className={`antimate-ghost-btn antimate-mic ${micActive ? "listening" : ""}`}
                   onClick={toggleMic}
                   aria-pressed={micActive}
                   aria-label="Voice input"
@@ -768,11 +676,7 @@ export default function AntimateApp() {
                 </button>
 
                 <div className="antimate-composer-meta">
-                  {sending && (
-                    <span className="antimate-inline-status">
-                      Thinking · {elapsed}s
-                    </span>
-                  )}
+                  {sending && <span className="antimate-inline-status">Thinking · {elapsed}s</span>}
                   <select
                     className="antimate-select"
                     value={language}
@@ -785,36 +689,22 @@ export default function AntimateApp() {
                 </div>
 
                 {sending ? (
-                  <button
-                    type="button"
-                    className="antimate-send antimate-stop"
-                    onClick={stop}
-                    aria-label="Stop generation"
-                  >
+                  <button type="button" className="antimate-send antimate-stop" onClick={stop} aria-label="Stop">
                     <Icon.Stop />
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    className="antimate-send"
-                    onClick={send}
-                    disabled={!draft.trim()}
-                    aria-label="Send message"
-                  >
+                  <button type="button" className="antimate-send" onClick={send} disabled={!draft.trim()} aria-label="Send">
                     <Icon.Send />
                   </button>
                 )}
               </div>
             </div>
 
-            <div className="antimate-hint">
-              ANTIMATE can make mistakes. Verify important information.
-            </div>
+            <div className="antimate-hint">ANTIMATE can make mistakes. Verify important information.</div>
           </div>
         </main>
       </div>
 
-      {/* LIGHTBOX */}
       {lightbox && (
         <div
           className="antimate-image-lightbox"
@@ -826,10 +716,7 @@ export default function AntimateApp() {
             type="button"
             className="antimate-image-lightbox-close"
             aria-label="Close image"
-            onClick={(e) => {
-              e.stopPropagation();
-              setLightbox(null);
-            }}
+            onClick={(e) => { e.stopPropagation(); setLightbox(null); }}
           >
             ×
           </button>
@@ -841,18 +728,10 @@ export default function AntimateApp() {
 }
 
 /* =========================================================
-   TURN (one user/assistant pair row)
+   TURN
    ========================================================= */
 function Turn({
-  message,
-  sending,
-  elapsed,
-  liked,
-  disliked,
-  onLike,
-  onDislike,
-  onCopy,
-  onLightbox,
+  message, sending, elapsed, liked, disliked, onLike, onDislike, onCopy,
 }) {
   if (message.role === "user") {
     return (
@@ -863,9 +742,6 @@ function Turn({
       </div>
     );
   }
-
-  const showReasoning = Boolean(message.reasoning);
-
   return (
     <div className="antimate-turn assistant">
       <div className="antimate-answer">
@@ -874,9 +750,7 @@ function Turn({
             <span className="antimate-answer-status">
               <span className="antimate-dot" />
               Analyzing
-              {elapsed > 0 && (
-                <span className="antimate-elapsed">· {elapsed}s</span>
-              )}
+              {elapsed > 0 && <span className="antimate-elapsed">· {elapsed}s</span>}
             </span>
           </div>
         )}
@@ -888,10 +762,9 @@ function Turn({
           </div>
         )}
 
-        {/* 1. REASONING ON THE LEFT, ACTIONS ON THE RIGHT */}
         <div className="antimate-answer-footer">
           <div className="antimate-tool-left">
-            {showReasoning ? (
+            {message.reasoning ? (
               <details className="antimate-tool-text">
                 <summary>Reasoning</summary>
                 <pre>{message.reasoning}</pre>
@@ -905,28 +778,13 @@ function Turn({
           </div>
 
           <div className="antimate-answer-actions">
-            <button
-              type="button"
-              className="antimate-ghost-btn"
-              aria-label="Copy"
-              onClick={onCopy}
-            >
+            <button type="button" className="antimate-ghost-btn" aria-label="Copy" onClick={onCopy}>
               <Icon.Copy />
             </button>
-            <button
-              type="button"
-              className={`antimate-ghost-btn ${liked ? "liked" : ""}`}
-              aria-label="Like"
-              onClick={onLike}
-            >
+            <button type="button" className={`antimate-ghost-btn ${liked ? "liked" : ""}`} aria-label="Like" onClick={onLike}>
               <Icon.ThumbsUp />
             </button>
-            <button
-              type="button"
-              className={`antimate-ghost-btn ${disliked ? "liked" : ""}`}
-              aria-label="Dislike"
-              onClick={onDislike}
-            >
+            <button type="button" className={`antimate-ghost-btn ${disliked ? "liked" : ""}`} aria-label="Dislike" onClick={onDislike}>
               <Icon.ThumbsDown />
             </button>
           </div>

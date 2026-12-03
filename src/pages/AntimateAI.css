@@ -1,11 +1,12 @@
 /* =========================================================
-   ANTIMATE AI — v5 FIXED CSS
+   ANTIMATE AI — v6 CSS
    Fixes:
-   1. Reasoning left, actions right.
-   2. Sidebar closed by default (CSS does not auto-open).
-   3. Responsive to 320px phones, tablets, and desktop.
-   4. LIGHT mode is the default (`.antimate-app.light` is the
-      intended base; `.dark` only overrides when toggled).
+   - LIGHT mode is the default base. Dark only when toggled.
+   - Sidebar CLOSED by default.
+   - Sidebar opens on AI-logo hover/click.
+   - No hamburger button.
+   - Animated Meta-style AI logo.
+   - Fully responsive to 320px.
    ========================================================= */
 
 :root {
@@ -14,7 +15,7 @@
   --t: 160ms ease;
 }
 
-/* -------- LIGHT (default) -------- */
+/* -------- LIGHT (default base) -------- */
 .antimate-app.light {
   --bg: #fafbfc;
   --bg-soft: #ffffff;
@@ -28,9 +29,10 @@
   --accent-soft: rgba(47, 107, 255, 0.09);
   --danger: #d0263a;
   --user-text: #1f2937;
+  color-scheme: light;
 }
 
-/* -------- DARK (opt-in only) -------- */
+/* -------- DARK (opt-in) -------- */
 .antimate-app.dark {
   --bg: #0b0d11;
   --bg-soft: #11141a;
@@ -44,6 +46,7 @@
   --accent-soft: rgba(110, 160, 255, 0.12);
   --danger: #ef5b68;
   --user-text: #cdd8ea;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -64,7 +67,7 @@ body {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  height: 100dvh;               /* mobile dynamic viewport */
+  height: 100dvh;
   width: 100vw;
   max-width: 100vw;
   overflow: hidden;
@@ -87,6 +90,11 @@ body {
   flex-shrink: 0;
   z-index: 20;
   min-height: 52px;
+  border-bottom: 1px solid var(--bg-active);
+}
+
+.antimate-app.light .antimate-topbar {
+  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
 }
 
 .antimate-topbar-left,
@@ -105,23 +113,66 @@ body {
   overflow: hidden;
 }
 
-.antimate-logo {
+/* -------- Logo wrapper -------- */
+.antimate-logo-wrap {
   display: flex;
   align-items: center;
   gap: 8px;
-  user-select: none;
+  padding: 4px 6px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background var(--t);
 }
 
-.antimate-logo-mark {
-  width: 26px;
-  height: 26px;
+.antimate-logo-wrap:hover {
+  background: var(--bg-hover);
+}
+
+/* -------- AI logo button (animated Meta-style) -------- */
+.antimate-ai-logo {
   display: grid;
   place-items: center;
-  border-radius: 7px;
-  background: linear-gradient(135deg, var(--accent), #a6c1ff);
-  color: #fff;
-  font-weight: 800;
-  font-size: 13px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  transition: transform var(--t), background var(--t);
+  flex-shrink: 0;
+}
+
+.antimate-ai-logo:hover {
+  transform: scale(1.06);
+  background: var(--accent-soft);
+}
+
+.antimate-ai-logo:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Ring animations — slow, elegant, Meta-like */
+.antimate-ai-ring-outer {
+  transform-origin: 20px 20px;
+  animation: antimate-orbit 8s linear infinite;
+}
+
+.antimate-ai-ring-inner {
+  transform-origin: 20px 20px;
+  animation: antimate-orbit-reverse 6s linear infinite;
+}
+
+@keyframes antimate-orbit {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@keyframes antimate-orbit-reverse {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(-360deg); }
 }
 
 .antimate-logo-text {
@@ -129,6 +180,7 @@ body {
   letter-spacing: 0.16em;
   font-size: 12px;
   color: var(--text);
+  user-select: none;
 }
 
 .antimate-convo-name {
@@ -163,15 +215,20 @@ body {
 }
 
 /* =========================================================
-   SIDEBAR — closed by default
+   SIDEBAR
    ========================================================= */
 .antimate-sidebar {
   display: flex;
   flex-direction: column;
   background: var(--bg-soft);
-  transition: width var(--t), opacity var(--t), transform var(--t);
+  border-right: 1px solid var(--bg-active);
+  transition: width var(--t), opacity var(--t);
   flex-shrink: 0;
   overflow: hidden;
+}
+
+.antimate-app.light .antimate-sidebar {
+  border-right: 1px solid rgba(15, 23, 42, 0.06);
 }
 
 .antimate-sidebar.open { width: 264px; opacity: 1; }
@@ -258,8 +315,6 @@ body {
   border-radius: 8px;
 }
 
-.antimate-convo-item:disabled { opacity: 0.6; cursor: not-allowed; }
-
 .antimate-convo-title {
   flex: 1;
   min-width: 0;
@@ -289,8 +344,6 @@ body {
 
 .antimate-convo-row:hover .antimate-convo-menu-btn,
 .antimate-convo-menu-btn[aria-expanded="true"] { opacity: 1; }
-
-.antimate-convo-menu-btn:hover { background: var(--bg-soft); }
 
 .antimate-convo-menu {
   position: absolute;
@@ -359,6 +412,11 @@ body {
   align-items: center;
   justify-content: space-between;
   padding: 10px 12px;
+  border-top: 1px solid var(--bg-active);
+}
+
+.antimate-app.light .antimate-sidebar-foot {
+  border-top: 1px solid rgba(15, 23, 42, 0.06);
 }
 
 .antimate-user {
@@ -484,11 +542,7 @@ body {
   overflow-wrap: anywhere;
 }
 
-.antimate-answer {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+.antimate-answer { display: flex; flex-direction: column; gap: 8px; }
 
 .antimate-answer-meta {
   display: flex;
@@ -507,10 +561,7 @@ body {
   color: var(--muted);
 }
 
-.antimate-elapsed {
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-}
+.antimate-elapsed { color: var(--faint); font-variant-numeric: tabular-nums; }
 
 .antimate-dot {
   width: 6px;
@@ -549,7 +600,7 @@ body {
 @keyframes blink { 50% { opacity: 0; } }
 
 /* =========================================================
-   ANSWER FOOTER — 1. reasoning LEFT, actions RIGHT
+   ANSWER FOOTER — reasoning left, actions right
    ========================================================= */
 .antimate-answer-footer {
   display: flex;
@@ -561,7 +612,6 @@ body {
   direction: ltr;
 }
 
-/* Left column: reasoning + tool text. Never pushed to the right. */
 .antimate-tool-left {
   flex: 1;
   min-width: 0;
@@ -607,7 +657,6 @@ body {
   direction: ltr;
 }
 
-/* Right column: actions. Never moves. */
 .antimate-answer-actions {
   display: flex;
   align-items: center;
@@ -616,139 +665,8 @@ body {
   margin-left: auto;
 }
 
-.antimate-answer-actions .antimate-ghost-btn {
-  width: 28px;
-  height: 28px;
-}
-
+.antimate-answer-actions .antimate-ghost-btn { width: 28px; height: 28px; }
 .antimate-ghost-btn.liked { color: var(--accent); }
-
-/* =========================================================
-   IMAGE + EXPLANATION
-   ========================================================= */
-.antimate-image-explanation {
-  display: flex;
-  flex-direction: row;
-  align-items: flex-start;
-  gap: 16px;
-  width: 100%;
-  margin: 16px 0;
-  direction: ltr;
-}
-
-.antimate-inline-image {
-  flex: 0 0 140px;
-  width: 140px;
-  max-width: 140px;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.antimate-inline-image-btn {
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: none;
-  background: transparent;
-  cursor: zoom-in;
-  border-radius: 10px;
-  overflow: hidden;
-  line-height: 0;
-}
-
-.antimate-inline-image-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.antimate-inline-image img {
-  display: block;
-  width: 140px;
-  height: 110px;
-  max-height: 110px;
-  object-fit: cover;
-  border-radius: 10px;
-  background: var(--bg-soft);
-  transition: transform 180ms ease;
-}
-
-.antimate-inline-image-btn:hover img { transform: scale(1.035); }
-.antimate-inline-image img.image-load-failed { display: none; }
-
-.antimate-inline-image figcaption {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--muted);
-  line-height: 1.45;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  word-break: break-word;
-}
-
-.antimate-image-description {
-  flex: 1;
-  min-width: 0;
-  text-align: left;
-  direction: ltr;
-  font-size: 14px;
-  line-height: 1.7;
-  color: var(--text);
-  white-space: pre-wrap;
-  word-wrap: break-word;
-}
-
-/* =========================================================
-   LIGHTBOX
-   ========================================================= */
-.antimate-image-lightbox {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 30px;
-  background: rgba(0, 0, 0, 0.88);
-  cursor: zoom-out;
-}
-
-.antimate-image-lightbox img {
-  display: block;
-  max-width: 92vw;
-  max-height: 88vh;
-  width: auto;
-  height: auto;
-  object-fit: contain;
-  border-radius: 12px;
-  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.5);
-  cursor: default;
-}
-
-.antimate-image-lightbox-close {
-  position: absolute;
-  top: 20px;
-  right: 24px;
-  width: 42px;
-  height: 42px;
-  border: 0;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.14);
-  color: white;
-  font-size: 26px;
-  line-height: 1;
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-}
-
-.antimate-image-lightbox-close:hover {
-  background: rgba(255, 255, 255, 0.24);
-}
 
 /* =========================================================
    COMPOSER
@@ -800,6 +718,7 @@ body {
 
 .antimate-app.light .antimate-composer {
   box-shadow: 0 6px 22px rgba(30, 40, 80, 0.06);
+  border: 1px solid rgba(15, 23, 42, 0.06);
 }
 
 .antimate-composer:focus-within {
@@ -814,7 +733,7 @@ body {
   background: transparent;
   color: var(--text);
   font-family: inherit;
-  font-size: 16px;               /* prevents iOS zoom on focus */
+  font-size: 16px;
   line-height: 1.55;
   min-height: 26px;
   max-height: 200px;
@@ -876,11 +795,6 @@ body {
   animation: pulse 1.2s ease-in-out infinite;
 }
 
-.antimate-mic:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
 .antimate-composer-meta {
   flex: 1;
   display: flex;
@@ -902,8 +816,6 @@ body {
   padding: 2px 0;
   max-width: 100%;
 }
-
-.antimate-select:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .antimate-inline-status {
   display: inline-flex;
@@ -944,6 +856,50 @@ body {
 }
 
 /* =========================================================
+   LIGHTBOX
+   ========================================================= */
+.antimate-image-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 30px;
+  background: rgba(0, 0, 0, 0.88);
+  cursor: zoom-out;
+}
+
+.antimate-image-lightbox img {
+  display: block;
+  max-width: 92vw;
+  max-height: 88vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 12px;
+  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.5);
+  cursor: default;
+}
+
+.antimate-image-lightbox-close {
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  width: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: white;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+/* =========================================================
    LTR GUARANTEES
    ========================================================= */
 .antimate-app,
@@ -966,14 +922,9 @@ body {
   unicode-bidi: plaintext;
 }
 
-.antimate-turn.user { justify-content: flex-end; }
-.antimate-user-text { text-align: left; }
-
 /* =========================================================
    RESPONSIVE
    ========================================================= */
-
-/* Tablets and below — sidebar becomes an overlay */
 @media (max-width: 820px) {
   .antimate-sidebar.open {
     position: fixed;
@@ -993,25 +944,11 @@ body {
   .antimate-share { width: 32px; padding: 0; }
 }
 
-/* Standard phones */
 @media (max-width: 600px) {
-  .antimate-image-explanation { gap: 10px; }
-  .antimate-inline-image {
-    flex-basis: 105px;
-    width: 105px;
-    max-width: 105px;
-  }
-  .antimate-inline-image img {
-    width: 105px;
-    height: 90px;
-    max-height: 90px;
-  }
-  .antimate-image-description { font-size: 13px; }
   .antimate-image-lightbox { padding: 12px; }
   .antimate-image-lightbox-close { top: 12px; right: 12px; width: 36px; height: 36px; font-size: 22px; }
 }
 
-/* Small phones (iPhone SE, etc.) */
 @media (max-width: 480px) {
   .antimate-topbar { padding: 8px 10px; }
   .antimate-welcome-title { font-size: 24px; }
@@ -1020,18 +957,15 @@ body {
   .antimate-user-text { font-size: 14px; padding: 9px 13px; }
   .antimate-composer { border-radius: 16px; padding: 8px 12px 6px; }
   .antimate-composer-meta { gap: 8px; }
-  .antimate-chip span { display: none; }
-  .antimate-chip { padding: 7px; }
   .antimate-answer-actions .antimate-ghost-btn { width: 26px; height: 26px; }
 }
 
-/* Very small / older phones (320px) */
 @media (max-width: 360px) {
   .antimate-topbar { padding: 6px 8px; gap: 4px; }
   .antimate-topbar-left,
   .antimate-topbar-right { gap: 4px; }
   .antimate-ghost-btn { width: 30px; height: 30px; }
-  .antimate-logo-mark { width: 24px; height: 24px; font-size: 12px; }
+  .antimate-ai-logo { width: 30px; height: 30px; }
   .antimate-stream { padding: 14px 10px 20px; gap: 18px; }
   .antimate-composer-wrap { padding: 4px 8px 12px; }
   .antimate-composer { padding: 6px 10px 4px; border-radius: 14px; }
@@ -1039,14 +973,14 @@ body {
   .antimate-mic { width: 28px; height: 28px; }
   .antimate-answer-actions .antimate-ghost-btn { width: 24px; height: 24px; }
   .antimate-welcome-title { font-size: 22px; }
-  .antimate-image-description { font-size: 12.5px; }
 }
 
-/* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.001ms !important;
     transition-duration: 0.001ms !important;
   }
+  .antimate-ai-ring-outer,
+  .antimate-ai-ring-inner { animation: none; }
   .antimate-caret { animation: none; }
 }

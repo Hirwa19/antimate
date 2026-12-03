@@ -1,11 +1,6 @@
 /* =========================================================
-   ANTIMATE AI — v6
-   Fixes:
-   - Owns its own theme state. DEFAULT = LIGHT. No external context.
-   - Sidebar starts CLOSED. Opens on hover/click of the AI logo.
-   - No hamburger / three-lines button.
-   - Animated Meta-style AI logo used as the sidebar trigger.
-   - Fully responsive down to 320px.
+   src/pages/AntimateAI.jsx
+   Full component — exports default `AntimateAI`
    ========================================================= */
 
 import {
@@ -15,7 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
-import "./AntimateApp.css";
+import "./AntimateAI.css";
 
 const API_URL =
   import.meta.env.VITE_API_URL ||
@@ -143,8 +138,7 @@ const Icon = {
 };
 
 /* =========================================================
-   ANIMATED AI LOGO (Meta-style orbit)
-   Used as the sidebar trigger. Hover or click to open.
+   AI LOGO
    ========================================================= */
 function AiLogo({ onClick }) {
   return (
@@ -156,48 +150,29 @@ function AiLogo({ onClick }) {
       title="Open conversations"
     >
       <svg viewBox="0 0 40 40" width="26" height="26" aria-hidden="true">
-        {/* Outer rotating ring */}
         <g className="antimate-ai-ring-outer">
-          <ellipse
-            cx="20" cy="20" rx="17" ry="7"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            opacity="0.9"
-          />
+          <ellipse cx="20" cy="20" rx="17" ry="7" fill="none"
+            stroke="currentColor" strokeWidth="1.6" opacity="0.9" />
         </g>
-        {/* Inner counter-rotating ring */}
         <g className="antimate-ai-ring-inner">
-          <ellipse
-            cx="20" cy="20" rx="7" ry="17"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            opacity="0.9"
-          />
+          <ellipse cx="20" cy="20" rx="7" ry="17" fill="none"
+            stroke="currentColor" strokeWidth="1.6" opacity="0.9" />
         </g>
-        {/* Center orb */}
         <circle cx="20" cy="20" r="4.2" fill="currentColor" />
-        <circle
-          cx="20" cy="20" r="4.2"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.2"
-          opacity="0.5"
-        />
+        <circle cx="20" cy="20" r="4.2" fill="none"
+          stroke="currentColor" strokeWidth="1.2" opacity="0.5" />
       </svg>
     </button>
   );
 }
 
 /* =========================================================
-   MAIN
+   DEFAULT EXPORT — name matches folder convention
    ========================================================= */
-export default function AntimateApp() {
+export default function AntimateAI() {
   const [theme, setTheme] = useState(readTheme);
   const isDark = theme === "dark";
 
-  // CLOSED by default. No effect opens it.
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const hoverTimer = useRef(null);
 
@@ -233,15 +208,11 @@ export default function AntimateApp() {
     }
   }, []);
 
-  /* -------- theme persistence -------- */
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      window.localStorage.setItem(THEME_KEY, theme);
-    } catch { /* ignore */ }
+    try { window.localStorage.setItem(THEME_KEY, theme); } catch {}
   }, [theme]);
 
-  /* -------- close sidebar on mobile resize -------- */
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onResize = () => {
@@ -251,7 +222,6 @@ export default function AntimateApp() {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  /* -------- close sidebar on outside click (desktop) -------- */
   useEffect(() => {
     if (!sidebarOpen) return;
     const onClick = (e) => {
@@ -266,14 +236,12 @@ export default function AntimateApp() {
     return () => document.removeEventListener("mousedown", onClick);
   }, [sidebarOpen]);
 
-  /* -------- lock body scroll for lightbox -------- */
   useEffect(() => {
     if (typeof window === "undefined") return;
     document.body.style.overflow = lightbox ? "hidden" : "";
     return () => { document.body.style.overflow = ""; };
   }, [lightbox]);
 
-  /* -------- autosize textarea -------- */
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
@@ -281,7 +249,6 @@ export default function AntimateApp() {
     el.style.height = Math.min(el.scrollHeight, 200) + "px";
   }, [draft]);
 
-  /* -------- elapsed timer -------- */
   useEffect(() => {
     if (!sending) { setElapsed(0); return; }
     startedAtRef.current = Date.now();
@@ -291,7 +258,6 @@ export default function AntimateApp() {
     return () => clearInterval(id);
   }, [sending]);
 
-  /* -------- auto scroll -------- */
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -299,7 +265,6 @@ export default function AntimateApp() {
     if (nearBottom) el.scrollTop = el.scrollHeight;
   }, [messages]);
 
-  /* -------- hover handlers on the AI logo -------- */
   const handleLogoEnter = useCallback(() => {
     clearTimeout(hoverTimer.current);
     hoverTimer.current = setTimeout(() => setSidebarOpen(true), 120);
@@ -307,7 +272,6 @@ export default function AntimateApp() {
 
   const handleLogoLeave = useCallback(() => {
     clearTimeout(hoverTimer.current);
-    // Small delay so moving the cursor into the sidebar doesn't close it.
     hoverTimer.current = setTimeout(() => {
       const aside = document.querySelector(".antimate-sidebar");
       if (aside && aside.matches(":hover")) return;
@@ -315,7 +279,6 @@ export default function AntimateApp() {
     }, 220);
   }, []);
 
-  /* -------- voice -------- */
   const toggleMic = useCallback(() => {
     if (typeof window === "undefined") return;
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -342,7 +305,6 @@ export default function AntimateApp() {
     try { rec.start(); setMicActive(true); } catch { setError("Could not start voice input."); }
   }, [micActive, language]);
 
-  /* -------- send -------- */
   const send = useCallback(async () => {
     const text = draft.trim();
     if (!text || sending) return;
@@ -428,7 +390,6 @@ export default function AntimateApp() {
 
   const stop = useCallback(() => abortRef.current?.abort(), []);
 
-  /* -------- helpers -------- */
   const newChat = useCallback(() => {
     setActiveId(null); setMessages([]); setDraft(""); setError("");
     if (typeof window !== "undefined" && window.innerWidth < 820) setSidebarOpen(false);
@@ -455,12 +416,8 @@ export default function AntimateApp() {
   const hasMessages = messages.length > 0;
   const activeConversation = conversations.find((c) => c.id === activeId) || null;
 
-  /* =========================================================
-     RENDER
-     ========================================================= */
   return (
     <div className={`antimate-app ${isDark ? "dark" : "light"}`}>
-      {/* TOPBAR — no hamburger; AI logo is the sidebar trigger */}
       <div className="antimate-topbar">
         <div className="antimate-topbar-left">
           <div
@@ -490,18 +447,13 @@ export default function AntimateApp() {
           >
             {isDark ? <Icon.Sun /> : <Icon.Moon />}
           </button>
-          <button
-            type="button"
-            className="antimate-ghost-btn antimate-share"
-            aria-label="Share conversation"
-          >
+          <button type="button" className="antimate-ghost-btn antimate-share" aria-label="Share conversation">
             <Icon.Share />
             <span>Share</span>
           </button>
         </div>
       </div>
 
-      {/* BODY */}
       <div className="antimate-body">
         <aside
           className={`antimate-sidebar ${sidebarOpen ? "open" : "closed"}`}
@@ -518,19 +470,14 @@ export default function AntimateApp() {
               <div className="antimate-convo-empty">No conversations yet</div>
             ) : (
               conversations.map((c) => (
-                <div
-                  key={c.id}
-                  className={`antimate-convo-row ${c.id === activeId ? "active" : ""}`}
-                >
+                <div key={c.id} className={`antimate-convo-row ${c.id === activeId ? "active" : ""}`}>
                   {renamingId === c.id ? (
                     <form
                       className="antimate-rename"
                       onSubmit={(e) => {
                         e.preventDefault();
                         setConversations((prev) =>
-                          prev.map((x) =>
-                            x.id === c.id ? { ...x, title: renameValue || x.title } : x
-                          )
+                          prev.map((x) => x.id === c.id ? { ...x, title: renameValue || x.title } : x)
                         );
                         setRenamingId(null);
                         setRenameValue("");
@@ -616,7 +563,6 @@ export default function AntimateApp() {
                   <Turn
                     key={m.id}
                     message={m}
-                    sending={sending}
                     elapsed={elapsed}
                     liked={likedIds.has(m.id)}
                     disliked={dislikedIds.has(m.id)}
@@ -730,9 +676,7 @@ export default function AntimateApp() {
 /* =========================================================
    TURN
    ========================================================= */
-function Turn({
-  message, sending, elapsed, liked, disliked, onLike, onDislike, onCopy,
-}) {
+function Turn({ message, elapsed, liked, disliked, onLike, onDislike, onCopy }) {
   if (message.role === "user") {
     return (
       <div className="antimate-turn user">

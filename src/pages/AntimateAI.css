@@ -1122,3 +1122,104 @@ body {
     opacity: 1;
   }
 }
+
+/* =====================================================
+   ANTIMATE AI — ANSWER FOOTER LAYOUT
+===================================================== */
+
+.antimate-answer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  margin-top: 12px;
+  min-width: 0;
+}
+
+.antimate-tool-left {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 auto;
+  text-align: left;
+}
+
+.antimate-tool-left .antimate-tool-text {
+  margin: 0;
+  text-align: left;
+}
+
+.antimate-answer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.antimate-answer-actions .antimate-ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* USER QUESTION EDIT ICON */
+
+.antimate-user-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.antimate-edit-message {
+  flex: 0 0 auto;
+  opacity: 0.65;
+  transition: opacity 0.2s ease;
+}
+
+.antimate-user-row:hover .antimate-edit-message {
+  opacity: 1;
+}
+
+/* MICROPHONE — ALWAYS VISIBLE IN BOTH LANGUAGES */
+
+.antimate-composer-row .antimate-mic {
+  display: inline-flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  position: relative;
+  z-index: 2;
+}
+
+.antimate-composer-row .antimate-mic svg {
+  display: block;
+  visibility: visible;
+}
+
+/* MOBILE */
+
+@media (max-width: 600px) {
+  .antimate-answer-footer {
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .antimate-tool-left {
+    gap: 8px;
+  }
+
+  .antimate-answer-actions {
+    gap: 2px;
+  }
+}

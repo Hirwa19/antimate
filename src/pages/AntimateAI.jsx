@@ -2008,6 +2008,7 @@ function Turn({
           </div>
         )}
 
+        
         {/* ANSWER */}
 
         {message.text && (
@@ -2058,95 +2059,110 @@ function Turn({
           </div>
         )}
 
-        {/* TOOL ACTIVITY */}
+        {/* SINGLE FOOTER: LEFT INFORMATION + RIGHT ACTIONS */}
 
-        {message.toolView && (
-          <div className="antimate-tool-left">
-            <details className="antimate-tool-text antimate-details">
-              <summary>Tool activity</summary>
-              <pre>
-                {typeof message.toolView === "string"
-                  ? message.toolView
-                  : JSON.stringify(message.toolView, null, 2)}
-              </pre>
-            </details>
-          </div>
-        )}
+        {(
+          message.reasoning ||
+          message.toolView ||
+          (!message.pending &&
+            (message.text || message.images?.length > 0))
+        ) && (
+          <div className="antimate-answer-footer">
 
-        {/* ANSWER FOOTER */}
+            {/* LEFT SIDE */}
 
-        {!message.pending &&
-          (message.text || message.images?.length > 0) && (
-            <div className="antimate-answer-footer">
-              <div className="antimate-answer-actions">
+            <div className="antimate-tool-left">
 
-                {/* TEXT TO SPEECH */}
+              {message.reasoning && (
+                <details className="antimate-tool-text">
+                  <summary>Thinking summary</summary>
+                  <pre>{message.reasoning}</pre>
+                </details>
+              )}
 
-                {message.text && (
+              {message.toolView && (
+                <details className="antimate-tool-text antimate-details">
+                  <summary>Tool activity</summary>
+                  <pre>
+                    {typeof message.toolView === "string"
+                      ? message.toolView
+                      : JSON.stringify(message.toolView, null, 2)}
+                  </pre>
+                </details>
+              )}
+
+            </div>
+
+            {/* RIGHT SIDE */}
+
+            {!message.pending &&
+              (message.text || message.images?.length > 0) && (
+                <div className="antimate-answer-actions">
+
+                  {message.text && (
+                    <button
+                      type="button"
+                      className={`antimate-ghost-btn ${
+                        speaking ? "speaking" : ""
+                      }`}
+                      aria-label={
+                        speaking
+                          ? "Stop speaking"
+                          : "Read response aloud"
+                      }
+                      title={
+                        speaking
+                          ? "Stop speaking"
+                          : "Read response aloud"
+                      }
+                      onClick={onSpeak}
+                    >
+                      {speaking
+                        ? <Icon.VolumeOff />
+                        : <Icon.Volume />}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    className="antimate-ghost-btn"
+                    aria-label="Copy"
+                    title="Copy response"
+                    onClick={onCopy}
+                  >
+                    <Icon.Copy />
+                  </button>
+
                   <button
                     type="button"
                     className={`antimate-ghost-btn ${
-                      speaking ? "speaking" : ""
+                      liked ? "liked" : ""
                     }`}
-                    aria-label={
-                      speaking
-                        ? "Stop speaking"
-                        : "Read response aloud"
-                    }
-                    title={
-                      speaking
-                        ? "Stop speaking"
-                        : "Read response aloud"
-                    }
-                    onClick={onSpeak}
+                    aria-label="Like"
+                    aria-pressed={liked}
+                    onClick={onLike}
                   >
-                    {speaking
-                      ? <Icon.VolumeOff />
-                      : <Icon.Volume />}
+                    <Icon.ThumbsUp />
                   </button>
-                )}
 
-                {/* COPY */}
+                  <button
+                    type="button"
+                    className={`antimate-ghost-btn ${
+                      disliked ? "liked" : ""
+                    }`}
+                    aria-label="Dislike"
+                    aria-pressed={disliked}
+                    onClick={onDislike}
+                  >
+                    <Icon.ThumbsDown />
+                  </button>
 
-                <button
-                  type="button"
-                  className="antimate-ghost-btn"
-                  aria-label="Copy"
-                  onClick={onCopy}
-                >
-                  <Icon.Copy />
-                </button>
+                </div>
+              )}
 
-                {/* LIKE */}
+          </div>
+        )}
 
-                <button
-                  type="button"
-                  className={`antimate-ghost-btn ${
-                    liked ? "liked" : ""
-                  }`}
-                  aria-label="Like"
-                  aria-pressed={liked}
-                  onClick={onLike}
-                >
-                  <Icon.ThumbsUp />
-                </button>
-
-                {/* DISLIKE */}
-
-                <button
-                  type="button"
-                  className={`antimate-ghost-btn ${
-                    disliked ? "liked" : ""
-                  }`}
-                  aria-label="Dislike"
-                  aria-pressed={disliked}
-                  onClick={onDislike}
-                >
-                  <Icon.ThumbsDown />
-                </button>
-              </div>
-            </div>
-          )}
       </div>
     </div>
   );

@@ -1230,3 +1230,124 @@ body {
     height: 24px;
   }
 }
+
+/* =========================================================
+   USER PROFILE OPTIONS MENU
+========================================================= */
+
+.antimate-user-profile-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-width: 0;
+}
+
+.antimate-user-profile-row .antimate-user {
+  flex: 1;
+  min-width: 0;
+}
+
+.antimate-profile-more {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--antimate-muted, #888);
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.antimate-profile-more:hover,
+.antimate-profile-more.active {
+  background: var(--antimate-hover, rgba(128, 128, 128, 0.13));
+  color: var(--antimate-text, currentColor);
+}
+
+.antimate-profile-more svg {
+  width: 17px;
+  height: 17px;
+}
+
+.antimate-profile-menu {
+  position: absolute;
+  z-index: 1000;
+  bottom: calc(100% + 9px);
+  right: 0;
+  width: 205px;
+  padding: 6px;
+  border: 1px solid var(--antimate-border, rgba(128, 128, 128, 0.2));
+  border-radius: 11px;
+  background: var(--antimate-menu-bg, var(--antimate-sidebar-bg, #fff));
+  color: var(--antimate-text, #222);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+  animation: antimate-profile-menu-in 0.14s ease-out;
+}
+
+.antimate-profile-menu button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 37px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.antimate-profile-menu button:hover:not(:disabled) {
+  background: var(--antimate-hover, rgba(128, 128, 128, 0.12));
+}
+
+.antimate-profile-menu button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.antimate-profile-menu button svg {
+  flex: 0 0 15px;
+}
+
+.antimate-menu-soon {
+  margin-left: auto;
+  font-size: 10px;
+  opacity: 0.55;
+}
+
+.antimate-profile-menu-divider {
+  height: 1px;
+  margin: 5px 3px;
+  background: var(--antimate-border, rgba(128, 128, 128, 0.2));
+}
+
+.antimate-profile-menu .antimate-profile-signout {
+  color: #dc4444;
+}
+
+.antimate-profile-menu .antimate-profile-signout:hover {
+  background: rgba(220, 68, 68, 0.09);
+}
+
+@keyframes antimate-profile-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

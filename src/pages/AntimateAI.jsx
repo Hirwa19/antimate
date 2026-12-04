@@ -1817,30 +1817,27 @@ export default function AntimateAI() {
                   Deep thinking
                 </button>
 
-                {/* MICROPHONE — INDEPENDENT OF LANGUAGE */}
+                {/* MICROPHONE — ENGLISH ONLY */}
 
-                <button
-                  type="button"
-                  className={`antimate-ghost-btn antimate-mic ${
-                    micActive ? "listening" : ""
-                  }`}
-                  onClick={toggleMic}
-                  aria-pressed={micActive}
-                  aria-label={
-                    micActive
-                      ? "Stop voice recording"
-                      : "Start voice recording"
-                  }
-                  title={
-                    language === "Kinyarwanda"
-                      ? "Kwandika ukoresheje ijwi"
-                      : "Voice input"
-                  }
-                  disabled={sending}
-                >
-                  <Icon.Mic />
-                </button>
-
+{language === "English" && (
+  <button
+    type="button"
+    className={`antimate-ghost-btn antimate-mic ${
+      micActive ? "listening" : ""
+    }`}
+    onClick={toggleMic}
+    aria-pressed={micActive}
+    aria-label={
+      micActive
+        ? "Stop voice recording"
+        : "Start voice recording"
+    }
+    title="Voice input"
+    disabled={sending}
+  >
+    <Icon.Mic />
+  </button>
+)}
                 <div className="antimate-composer-meta">
                   <span className="antimate-character-count">
                     {draft.length}/{MAX_MESSAGE_LENGTH}

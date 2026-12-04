@@ -1,49 +1,27 @@
-import React, {
+/* =========================================================
+   src/pages/AntimateAI.jsx
+   v8 — animated multi-colour logo, hover-to-show-sidebar-icon
+   ========================================================= */
+
+import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
-
 import "./AntimateAI.css";
 
-const API_URL = (
-  import.meta.env.VITE_API_URL || ""
-).replace(/\/+$/, "");
+const API_URL =
+  import.meta.env.VITE_API_URL ||
+  "https://brooder-backend.onrender.com";
 
-const CHAT_STREAM_URL =
-  `${API_URL}/api/antimate/chat/stream`;
-
-const CHAT_STOP_URL =
-  `${API_URL}/api/antimate/chat/stop`;
-
-const MAX_MESSAGE_LENGTH = 12000;
-const CHAT_HISTORY_LIMIT = 60;
-
-const THEME_STORAGE_KEY = "antimate.theme";
-
-/* =========================================================
-   0. STORAGE
-   ========================================================= */
-
-function getConversationStorageKey() {
-  const token = getToken();
-  return `antimate_chat_history_v1_${token ? token.slice(-16) : "guest"}`;
-}
-
-function readConversationHistory() {
-  try {
-    const stored = localStorage.getItem(getConversationStorageKey());
-    const parsed = stored ? JSON.parse(stored) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
+const THEME_KEY = "antimate.theme";
 
 function readTheme() {
+  if (typeof window === "undefined") return "light";
   try {
-    return localStorage.getItem(THEME_STORAGE_KEY) === "dark"
+    return window.localStorage.getItem(THEME_KEY) === "dark"
       ? "dark"
       : "light";
   } catch {
@@ -52,227 +30,129 @@ function readTheme() {
 }
 
 /* =========================================================
-   1. HELPERS
+   ICONS
    ========================================================= */
-
-const createId = () =>
-  globalThis.crypto?.randomUUID?.() ||
-  `chat-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-const getToken = () => {
-  try {
-    return localStorage.getItem("token") || "";
-  } catch {
-    return "";
-  }
-};
-
-const getAuthHeaders = () => {
-  const token = getToken();
-
-  return {
-    "Content-Type": "application/json",
-    Accept: "text/event-stream",
-    ...(token
-      ? { Authorization: `Bearer ${token}` }
-      : {}),
-  };
-};
-
-function getErrorMessage(data, fallback) {
-  return data?.message || data?.error || fallback;
-}
-
-function formatStatus(status) {
-  if (!status) return "";
-
-  if (typeof status === "string") {
-    return status.replace(/[_-]/g, " ");
-  }
-
-  if (typeof status === "object") {
-    return (
-      status.status ||
-      status.message ||
-      status.label ||
-      "Processing"
-    );
-  }
-
-  return String(status);
-}
-
-/* =========================================================
-   2. IMAGE NORMALIZER
-   ========================================================= */
-
-function normalizeImages(images) {
-  if (!Array.isArray(images)) return [];
-
-  const seen = new Set();
-
-  return images
-    .map((item) => {
-      if (typeof item === "string") {
-        item = {
-          image: item,
-          title: "Image result",
-          source: item,
-        };
-      }
-
-      if (!item || typeof item !== "object") {
-        return null;
-      }
-
-      const image =
-        item.image ||
-        item.thumbnail ||
-        item.image_url ||
-        item.thumbnail_url ||
-        "";
-
-      if (
-        typeof image !== "string" ||
-        !/^https?:\/\//i.test(image)
-      ) {
-        return null;
-      }
-
-      if (seen.has(image)) return null;
-
-      seen.add(image);
-
-      const source =
-        item.source ||
-        item.url ||
-        item.page_url ||
-        image;
-
-      return {
-        image,
-        title:
-          item.title ||
-          item.name ||
-          "Image result",
-        source:
-          typeof source === "string" &&
-          /^https?:\/\//i.test(source)
-            ? source
-            : image,
-      };
-    })
-    .filter(Boolean);
-}
-
-/* =========================================================
-   3. ICONS (unchanged from your original)
-   ========================================================= */
-
-function Icon({ name, size = 20 }) {
-  const paths = {
-    menu: (
-      <path d="M4 6h16M4 12h16M4 18h16" />
-    ),
-
-    plus: (
-      <path d="M12 5v14M5 12h14" />
-    ),
-
-    send: (
-      <path d="M12 19V5M5 12l7-7 7 7" />
-    ),
-
-    close: (
-      <path d="m18 6-12 12M6 6l12 12" />
-    ),
-
-    copy: (
-      <>
-        <rect x="8" y="8" width="12" height="12" rx="2" />
-        <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
-      </>
-    ),
-
-    check: (
-      <path d="m5 12 4 4L19 6" />
-    ),
-
-    sun: (
-      <>
-        <circle cx="12" cy="12" r="4" />
-        <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
-      </>
-    ),
-
-    moon: (
-      <path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z" />
-    ),
-
-    brain: (
-      <>
-        <path d="M12 18V5" />
-        <path d="M12 8a4 4 0 0 0-7.5-1.8A4 4 0 0 0 5 14a4 4 0 0 0 7 2.6" />
-        <path d="M12 8a4 4 0 0 1 7.5-1.8A4 4 0 0 1 19 14a4 4 0 0 1-7 2.6" />
-        <path d="M8 10h.01M16 10h.01M8 14h.01M16 14h.01" />
-      </>
-    ),
-
-    stop: (
-      <rect x="6" y="6" width="12" height="12" rx="2" />
-    ),
-
-    chevron: (
-      <path d="m9 18 6-6-6-6" />
-    ),
-    more: (
-      <>
-        <circle cx="5" cy="12" r="1" />
-        <circle cx="12" cy="12" r="1" />
-        <circle cx="19" cy="12" r="1" />
-      </>
-    ),
-    edit: (
-      <>
-        <path d="M12 20h9" />
-        <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
-      </>
-    ),
-    pin: (
-      <path d="m16 3 5 5-4 1-4 4-1 5-3-3-5 5 5-5-3-3 5-1 4-4Z" />
-    ),
-    trash: (
-      <>
-        <path d="M3 6h18" />
-        <path d="M8 6V4h8v2m3 0-1 14H6L5 6" />
-        <path d="M10 11v5m4-5v5" />
-      </>
-    ),
-  };
-
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {paths[name] || null}
+const Icon = {
+  Close: () => (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path d="M6 6l12 12M18 6L6 18" />
     </svg>
-  );
-}
+  ),
+  Menu: () => (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path d="M4 7h16M4 12h16M4 17h16" />
+    </svg>
+  ),
+  Plus: () => (
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  ),
+  Pin: () => (
+    <svg viewBox="0 0 24 24" width="9" height="9" fill="currentColor">
+      <path d="M12 2l2.5 6.5L21 9l-5 4.5L17.5 22 12 18l-5.5 4L8 13.5 3 9l6.5-.5z" />
+    </svg>
+  ),
+  More: () => (
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+      <circle cx="5" cy="12" r="1.6" />
+      <circle cx="12" cy="12" r="1.6" />
+      <circle cx="19" cy="12" r="1.6" />
+    </svg>
+  ),
+  Check: () => (
+    <svg viewBox="0 0 24 24" width="12" height="12" fill="none"
+      stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"
+      strokeLinejoin="round">
+      <path d="M4 12l5 5L20 6" />
+    </svg>
+  ),
+  Copy: () => (
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+      strokeLinejoin="round">
+      <rect x="9" y="9" width="12" height="12" rx="2" />
+      <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+    </svg>
+  ),
+  ThumbsUp: () => (
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+      strokeLinejoin="round">
+      <path d="M7 10v10" />
+      <path d="M15 5l-3 5h6l-2 10H7V10l3-5z" />
+    </svg>
+  ),
+  ThumbsDown: () => (
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+      strokeLinejoin="round">
+      <path d="M17 14V4" />
+      <path d="M9 19l3-5H6l2-10h9v10l-3 5z" />
+    </svg>
+  ),
+  Send: () => (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none"
+      stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"
+      strokeLinejoin="round">
+      <path d="M22 2L11 13" />
+      <path d="M22 2l-7 20-4-9-9-4 20-7z" />
+    </svg>
+  ),
+  Stop: () => (
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+      <rect x="6" y="6" width="12" height="12" rx="2" />
+    </svg>
+  ),
+  Mic: () => (
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+      strokeLinejoin="round">
+      <rect x="9" y="3" width="6" height="12" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0" />
+      <path d="M12 18v3" />
+    </svg>
+  ),
+  Share: () => (
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+      strokeLinejoin="round">
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" />
+    </svg>
+  ),
+  Sun: () => (
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+      strokeLinejoin="round">
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    </svg>
+  ),
+  Moon: () => (
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+      strokeLinejoin="round">
+      <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+    </svg>
+  ),
+};
 
 /* =========================================================
-   3b. ANIMATED MULTI-COLOUR LOGO
-   Idle: colour ring. Hover: swaps to sidebar icon.
-   Click icon to open sidebar.
+   ANIMATED MULTI-COLOUR LOGO
+   ---------------------------------
+   Two behaviours:
+   - Idle: circular ring with 5 coloured segments flowing around it
+     (indigo, yellow, green, pink, blue). Clicking the ring does
+     nothing on its own — hover reveals the sidebar icon.
+   - Hover (or keyboard focus): ring fades, sidebar icon (☰) appears.
+     Clicking the icon toggles the sidebar.
    ========================================================= */
-
 function AnimatedLogo({ sidebarOpen, onToggleSidebar }) {
   const [hovered, setHovered] = useState(false);
 
@@ -284,6 +164,7 @@ function AnimatedLogo({ sidebarOpen, onToggleSidebar }) {
       onFocus={() => setHovered(true)}
       onBlur={() => setHovered(false)}
     >
+      {/* Ring (idle state) */}
       <svg
         className="antimate-logo-ring"
         viewBox="0 0 40 40"
@@ -292,14 +173,15 @@ function AnimatedLogo({ sidebarOpen, onToggleSidebar }) {
         aria-hidden="true"
       >
         <defs>
-          <linearGradient id="antimate-rainbow-a" x1="0" y1="0" x2="1" y2="1">
+          {/* Indigo → yellow → green → pink → blue → back */}
+          <linearGradient id="antimate-rainbow" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%"   stopColor="#6366f1" />
             <stop offset="25%"  stopColor="#fbbf24" />
             <stop offset="50%"  stopColor="#22c55e" />
             <stop offset="75%"  stopColor="#ec4899" />
             <stop offset="100%" stopColor="#3b82f6" />
           </linearGradient>
-          <linearGradient id="antimate-rainbow-b" x1="1" y1="0" x2="0" y2="1">
+          <linearGradient id="antimate-rainbow-2" x1="1" y1="0" x2="0" y2="1">
             <stop offset="0%"   stopColor="#3b82f6" />
             <stop offset="50%"  stopColor="#ec4899" />
             <stop offset="100%" stopColor="#6366f1" />
@@ -308,7 +190,7 @@ function AnimatedLogo({ sidebarOpen, onToggleSidebar }) {
         <circle
           cx="20" cy="20" r="16"
           fill="none"
-          stroke="url(#antimate-rainbow-a)"
+          stroke="url(#antimate-rainbow)"
           strokeWidth="3"
           strokeLinecap="round"
           strokeDasharray="20 80"
@@ -317,7 +199,7 @@ function AnimatedLogo({ sidebarOpen, onToggleSidebar }) {
         <circle
           cx="20" cy="20" r="16"
           fill="none"
-          stroke="url(#antimate-rainbow-b)"
+          stroke="url(#antimate-rainbow-2)"
           strokeWidth="3"
           strokeLinecap="round"
           strokeDasharray="20 80"
@@ -327,7 +209,7 @@ function AnimatedLogo({ sidebarOpen, onToggleSidebar }) {
         <circle
           cx="20" cy="20" r="16"
           fill="none"
-          stroke="url(#antimate-rainbow-a)"
+          stroke="url(#antimate-rainbow)"
           strokeWidth="2"
           strokeLinecap="round"
           opacity="0.55"
@@ -337,6 +219,7 @@ function AnimatedLogo({ sidebarOpen, onToggleSidebar }) {
         />
       </svg>
 
+      {/* Sidebar icon (hover state) */}
       <button
         type="button"
         className="antimate-logo-menu"
@@ -345,1262 +228,563 @@ function AnimatedLogo({ sidebarOpen, onToggleSidebar }) {
         onClick={onToggleSidebar}
         tabIndex={hovered ? 0 : -1}
       >
-        {sidebarOpen ? <Icon name="close" size={18} /> : <Icon name="menu" size={18} />}
+        {sidebarOpen ? <Icon.Close /> : <Icon.Menu />}
       </button>
     </div>
   );
 }
 
 /* =========================================================
-   4. SSE PARSER (unchanged)
+   MAIN
    ========================================================= */
-
-function parseSSEBlock(block) {
-  if (!block || !block.trim()) return null;
-
-  let event = "message";
-  const dataLines = [];
-
-  for (const line of block.split(/\r?\n/)) {
-    if (line.startsWith(":")) continue;
-
-    if (line.startsWith("event:")) {
-      event = line.slice(6).trim();
-    }
-
-    if (line.startsWith("data:")) {
-      dataLines.push(line.slice(5).trim());
-    }
-  }
-
-  if (!dataLines.length) return null;
-
-  const rawData = dataLines.join("\n");
-
-  if (!rawData || rawData === "[DONE]") {
-    return null;
-  }
-
-  let data;
-
-  try {
-    data = JSON.parse(rawData);
-  } catch {
-    data = rawData;
-  }
-
-  return { event, data };
-}
-
-async function readSSEStream(response, onEvent) {
-  if (!response.body) {
-    throw new Error("Streaming response body is unavailable.");
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-
-  let buffer = "";
-
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-
-      if (done) break;
-
-      buffer += decoder.decode(value, {
-        stream: true,
-      });
-
-      let match;
-
-      while (
-        (match = /\r?\n\r?\n/.exec(buffer))
-      ) {
-        const block = buffer.slice(0, match.index);
-
-        buffer = buffer.slice(
-          match.index + match[0].length
-        );
-
-        const parsed = parseSSEBlock(block);
-
-        if (parsed) onEvent(parsed);
-      }
-    }
-
-    buffer += decoder.decode();
-
-    if (buffer.trim()) {
-      const parsed = parseSSEBlock(buffer);
-
-      if (parsed) onEvent(parsed);
-    }
-  } finally {
-    try {
-      reader.releaseLock();
-    } catch {
-      // Reader may already be released.
-    }
-  }
-}
-
-/* =========================================================
-   5. MAIN COMPONENT
-   ========================================================= */
-
 export default function AntimateAI() {
-  const [conversationId, setConversationId] =
-    useState(createId);
-
-  const [messages, setMessages] = useState([]);
-  const [savedConversations, setSavedConversations] = useState(readConversationHistory);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-
-  const [input, setInput] = useState("");
-
-  const [language, setLanguage] = useState("en");
-
-  // Theme: light default, persisted.
   const [theme, setTheme] = useState(readTheme);
+  const isDark = theme === "dark";
 
-  const [thinkingEnabled, setThinkingEnabled] =
-    useState(false);
-
-  const [busy, setBusy] = useState(false);
-  const [stopRequested, setStopRequested] =
-    useState(false);
-
-  const [agentStatus, setAgentStatus] = useState("");
-
-  // Sidebar: closed by default.
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  const [conversations, setConversations] = useState([]);
+  const [activeId, setActiveId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  const [copiedId, setCopiedId] = useState(null);
-  const [openConversationMenu, setOpenConversationMenu] = useState(null);
-  const [renamingConversationId, setRenamingConversationId] = useState(null);
-  const [renameDraft, setRenameDraft] = useState("");
+  const [deepThinking, setDeepThinking] = useState(false);
+  const [language, setLanguage] = useState("English");
+  const [lightbox, setLightbox] = useState(null);
+  const [elapsed, setElapsed] = useState(0);
+  const [openMenuId, setOpenMenuId] = useState(null);
+  const [renamingId, setRenamingId] = useState(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [likedIds, setLikedIds] = useState(() => new Set());
+  const [dislikedIds, setDislikedIds] = useState(() => new Set());
+  const [micActive, setMicActive] = useState(false);
 
-  const inputRef = useRef(null);
-  const bottomRef = useRef(null);
+  const scrollRef = useRef(null);
+  const textareaRef = useRef(null);
   const abortRef = useRef(null);
-  const stopRequestedRef = useRef(false);
+  const recognitionRef = useRef(null);
+  const startedAtRef = useRef(0);
 
-  const signedIn = Boolean(getToken());
+  const token = useMemo(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      return window.localStorage.getItem("token") || "";
+    } catch {
+      return "";
+    }
+  }, []);
 
-  // Persist theme.
   useEffect(() => {
-    try { localStorage.setItem(THEME_STORAGE_KEY, theme); } catch {}
+    if (typeof window === "undefined") return;
+    try { window.localStorage.setItem(THEME_KEY, theme); } catch {}
   }, [theme]);
 
-  // Close sidebar on mobile resize.
   useEffect(() => {
+    if (typeof window === "undefined") return;
     const onResize = () => {
-      if (typeof window !== "undefined" && window.innerWidth < 820) {
-        setSidebarOpen(false);
-      }
+      if (window.innerWidth < 820) setSidebarOpen(false);
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(
-        getConversationStorageKey(),
-        JSON.stringify(savedConversations.slice(0, CHAT_HISTORY_LIMIT))
-      );
-    } catch (storageError) {
-      console.warn("[ANTIMATE AI] Could not save chat history:", storageError);
-    }
-  }, [savedConversations]);
-
-  useEffect(() => {
-    if (!messages.length) return;
-    const firstUserMessage = messages.find((item) => item.role === "user");
-    const title = (firstUserMessage?.text || "New conversation")
-      .replace(/\s+/g, " ").trim().slice(0, 56);
-    setSavedConversations((previous) => {
-      const existing = previous.find((item) => item.id === conversationId);
-      const updated = {
-        id: conversationId,
-        title: existing?.title || title || "New conversation",
-        messages,
-        updatedAt: Date.now(),
-        pinned: Boolean(existing?.pinned),
-      };
-      return [updated, ...previous.filter((item) => item.id !== conversationId)]
-        .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || (b.updatedAt || 0) - (a.updatedAt || 0))
-        .slice(0, CHAT_HISTORY_LIMIT);
-    });
-  }, [conversationId, messages]);
-
-  useEffect(() => {
-    if (!busy) {
-      setElapsedSeconds(0);
-      return undefined;
-    }
-    const startedAt = Date.now();
-    setElapsedSeconds(1);
-    const timer = window.setInterval(() => {
-      setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000) + 1);
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [busy]);
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "end",
-    });
-  }, [messages, busy]);
-
-  useEffect(() => {
-    return () => {
-      abortRef.current?.abort();
+    if (!sidebarOpen) return;
+    const onClick = (e) => {
+      const aside = document.querySelector(".antimate-sidebar");
+      const trigger = document.querySelector(".antimate-logo-menu");
+      if (!aside) return;
+      if (aside.contains(e.target)) return;
+      if (trigger && trigger.contains(e.target)) return;
+      setSidebarOpen(false);
     };
-  }, []);
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, [sidebarOpen]);
 
-  const updateAssistantMessage = useCallback(
-    (messageId, updates) => {
-      setMessages((previous) =>
-        previous.map((message) =>
-          message.id === messageId
-            ? { ...message, ...updates }
-            : message
-        )
-      );
-    },
-    []
-  );
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    document.body.style.overflow = lightbox ? "hidden" : "";
+    return () => { document.body.style.overflow = ""; };
+  }, [lightbox]);
 
-  const openConversation = useCallback((conversation) => {
-    if (busy || !conversation) return;
-    setConversationId(conversation.id);
-    setMessages(Array.isArray(conversation.messages) ? conversation.messages : []);
-    setInput("");
-    setError("");
-    setAgentStatus("");
-    setStopRequested(false);
-    stopRequestedRef.current = false;
-    inputRef.current?.focus();
-    if (window.innerWidth < 820) setSidebarOpen(false);
-  }, [busy]);
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, 200) + "px";
+  }, [draft]);
 
-  const togglePinConversation = useCallback((id) => {
-    if (busy) return;
-    setSavedConversations((previous) => previous
-      .map((item) => item.id === id ? { ...item, pinned: !item.pinned } : item)
-      .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || (b.updatedAt || 0) - (a.updatedAt || 0)));
-    setOpenConversationMenu(null);
-  }, [busy]);
+  useEffect(() => {
+    if (!sending) { setElapsed(0); return; }
+    startedAtRef.current = Date.now();
+    const id = setInterval(() => {
+      setElapsed(Math.floor((Date.now() - startedAtRef.current) / 1000));
+    }, 500);
+    return () => clearInterval(id);
+  }, [sending]);
 
-  const beginRenameConversation = useCallback((conversation) => {
-    if (busy || !conversation) return;
-    setRenamingConversationId(conversation.id);
-    setRenameDraft(conversation.title || "");
-    setOpenConversationMenu(null);
-  }, [busy]);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
+    if (nearBottom) el.scrollTop = el.scrollHeight;
+  }, [messages]);
 
-  const commitRenameConversation = useCallback((id) => {
-    const title = renameDraft.trim().slice(0, 80);
-    if (!title) return;
-    setSavedConversations((previous) => previous.map((item) =>
-      item.id === id ? { ...item, title } : item
-    ));
-    setRenamingConversationId(null);
-    setRenameDraft("");
-  }, [renameDraft]);
-
-  const deleteConversation = useCallback((id) => {
-    if (busy) return;
-    const confirmed = window.confirm("Delete this conversation from this browser?");
-    if (!confirmed) return;
-    setSavedConversations((previous) => previous.filter((item) => item.id !== id));
-    setOpenConversationMenu(null);
-    if (conversationId === id) {
-      setConversationId(createId());
-      setMessages([]);
-      setInput("");
-      setError("");
-    }
-  }, [busy, conversationId]);
-
-  const newChat = useCallback(() => {
-    if (busy) return;
-
-    setConversationId(createId());
-    setMessages([]);
-    setInput("");
-    setError("");
-    setAgentStatus("");
-    setStopRequested(false);
-
-    stopRequestedRef.current = false;
-
-    inputRef.current?.focus();
-    if (window.innerWidth < 820) setSidebarOpen(false);
-  }, [busy]);
-
-  const toggleTheme = useCallback(() => {
-    setTheme((current) =>
-      current === "light" ? "dark" : "light"
-    );
-  }, []);
-
-  const toggleThinking = useCallback(() => {
-    if (busy) return;
-    setThinkingEnabled((current) => !current);
-  }, [busy]);
-
-  const sendMessage = useCallback(async () => {
-    const cleanText = input.trim();
-
-    if (!cleanText || busy) return;
-
-    if (!getToken()) {
-      setError(
-        language === "rw"
-          ? "Ugomba kubanza kwinjira muri konti."
-          : "Please sign in before sending a message."
-      );
+  const toggleMic = useCallback(() => {
+    if (typeof window === "undefined") return;
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { setError("Voice input is not available in this browser."); return; }
+    if (micActive && recognitionRef.current) {
+      try { recognitionRef.current.stop(); } catch {}
+      setMicActive(false);
       return;
     }
-
-    if (cleanText.length > MAX_MESSAGE_LENGTH) {
-      setError(
-        "Ubutumwa burenze umubare w'inyuguti wemerewe."
-      );
-      return;
-    }
-
-    const history = messages
-      .filter((item) => item.text)
-      .map((item) => ({
-        role: item.role,
-        content: item.text,
-      }));
-
-    const userMessage = {
-      id: createId(),
-      role: "user",
-      text: cleanText,
+    const rec = new SR();
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.lang = language === "Kinyarwanda" ? "rw-RW" : "en-US";
+    rec.onresult = (event) => {
+      let t = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        t += event.results[i][0].transcript;
+      }
+      setDraft((prev) => (prev ? prev + " " : "") + t.trim());
     };
+    rec.onerror = () => setMicActive(false);
+    rec.onend = () => setMicActive(false);
+    recognitionRef.current = rec;
+    try { rec.start(); setMicActive(true); } catch { setError("Could not start voice input."); }
+  }, [micActive, language]);
 
-    const assistantMessageId = createId();
-
-    const assistantMessage = {
-      id: assistantMessageId,
-      role: "assistant",
-      text: "",
-      images: [],
-      reasoningSummary: null,
-      toolView: null,
-      status: "thinking",
-      streaming: true,
-    };
-
-    setMessages((previous) => [
-      ...previous,
-      userMessage,
-      assistantMessage,
+  const send = useCallback(async () => {
+    const text = draft.trim();
+    if (!text || sending) return;
+    setError("");
+    setDraft("");
+    setSending(true);
+    setMessages((prev) => [
+      ...prev,
+      { id: `u-${Date.now()}`, role: "user", text, createdAt: new Date().toISOString() },
+      { id: `a-${Date.now()}`, role: "assistant", text: "", createdAt: new Date().toISOString(), pending: true },
     ]);
-
-    setInput("");
-    setError("");
-    setBusy(true);
-    setStopRequested(false);
-
-    stopRequestedRef.current = false;
-
-    setAgentStatus("thinking");
 
     const controller = new AbortController();
     abortRef.current = controller;
 
-    let streamCompleted = false;
-    let streamStopped = false;
-    let streamError = null;
-
     try {
-      const response = await fetch(CHAT_STREAM_URL, {
+      const res = await fetch(`${API_URL}/api/chat`, {
         method: "POST",
-        headers: getAuthHeaders(),
-        signal: controller.signal,
-
-        body: JSON.stringify({
-          message: cleanText,
-          history,
-          language,
-          conversation_id: conversationId,
-          thinking_enabled: thinkingEnabled,
-        }),
-      });
-
-      if (!response.ok) {
-        const data = await response.json().catch(
-          () => ({})
-        );
-
-        const requestError = new Error(
-          getErrorMessage(
-            data,
-            `ANTIMATE request failed (${response.status}).`
-          )
-        );
-
-        requestError.status = response.status;
-
-        throw requestError;
-      }
-
-      const contentType =
-        response.headers.get("content-type") || "";
-
-      if (!contentType.includes("text/event-stream")) {
-        const data = await response.json().catch(
-          () => ({})
-        );
-
-        throw new Error(
-          getErrorMessage(
-            data,
-            "Backend did not return an SSE stream."
-          )
-        );
-      }
-
-      await readSSEStream(response, ({ event, data }) => {
-        if (!data || typeof data !== "object") return;
-
-        switch (event) {
-          case "meta": {
-            if (data.conversation_id) {
-              setConversationId(data.conversation_id);
-            }
-            setAgentStatus("thinking");
-            break;
-          }
-
-          case "status": {
-            const status = formatStatus(
-              data.status || data.message
-            );
-            setAgentStatus(status);
-            updateAssistantMessage(
-              assistantMessageId,
-              { status }
-            );
-            break;
-          }
-
-          case "update": {
-            const updates = {
-              status: formatStatus(
-                data.agent_status || "generating"
-              ),
-            };
-            if (typeof data.answer === "string") {
-              updates.text = data.answer;
-            }
-            if (data.tool_view !== undefined) {
-              updates.toolView = data.tool_view;
-            }
-            const incomingImages =
-              data.images ??
-              data.image_results ??
-              data.gallery ??
-              data.tool_result?.results ??
-              data.tool_results?.images;
-            if (incomingImages !== undefined) {
-              updates.images =
-                normalizeImages(incomingImages);
-            }
-            updateAssistantMessage(
-              assistantMessageId,
-              updates
-            );
-            setAgentStatus(
-              updates.status || "generating"
-            );
-            if (data.conversation_id) {
-              setConversationId(data.conversation_id);
-            }
-            break;
-          }
-
-          case "complete": {
-            streamCompleted = true;
-            const answer = String(
-              data.answer ||
-              data.answer_rw ||
-              data.answer_kinyarwanda ||
-              data.answer_english ||
-              ""
-            ).trim();
-            const finalImages =
-              data.images ??
-              data.image_results ??
-              data.gallery ??
-              data.tool_result?.results ??
-              [];
-            updateAssistantMessage(
-              assistantMessageId,
-              {
-                text: answer,
-                images: normalizeImages(finalImages),
-                reasoningSummary:
-                  data.reasoning_summary || null,
-                toolView:
-                  data.tool_view || null,
-                status: "completed",
-                streaming: false,
-                processingMode:
-                  data.processing_mode || null,
-              }
-            );
-            if (data.conversation_id) {
-              setConversationId(data.conversation_id);
-            }
-            setAgentStatus("completed");
-            break;
-          }
-
-          case "error": {
-            streamError = new Error(
-              getErrorMessage(
-                data,
-                "ANTIMATE AI encountered an error."
-              )
-            );
-            break;
-          }
-
-          case "stopped": {
-            streamStopped = true;
-            updateAssistantMessage(
-              assistantMessageId,
-              {
-                status: "stopped",
-                streaming: false,
-              }
-            );
-            setAgentStatus("stopped");
-            break;
-          }
-
-          default:
-            break;
-        }
-      });
-
-      if (streamError) throw streamError;
-
-      if (streamStopped || stopRequestedRef.current) {
-        updateAssistantMessage(
-          assistantMessageId,
-          {
-            status: "stopped",
-            streaming: false,
-          }
-        );
-        setAgentStatus("stopped");
-      } else if (!streamCompleted) {
-        throw new Error(
-          "ANTIMATE stream ended without a complete event."
-        );
-      }
-
-      if (streamCompleted) {
-        updateAssistantMessage(
-          assistantMessageId,
-          {
-            streaming: false,
-            status: "completed",
-          }
-        );
-      }
-
-    } catch (requestError) {
-      if (requestError.name === "AbortError") {
-        if (stopRequestedRef.current) {
-          updateAssistantMessage(
-            assistantMessageId,
-            {
-              status: "stopped",
-              streaming: false,
-            }
-          );
-          setAgentStatus("stopped");
-        }
-      } else {
-        console.error(
-          "[ANTIMATE AI] Frontend stream error:",
-          requestError
-        );
-        setError(
-          requestError.status === 401
-            ? "Ugomba kubanza kwinjira muri konti."
-            : requestError.message ||
-              "Habaye ikibazo mu guhuza na ANTIMATE AI."
-        );
-        updateAssistantMessage(
-          assistantMessageId,
-          {
-            status: "failed",
-            streaming: false,
-          }
-        );
-        setAgentStatus("failed");
-      }
-
-    } finally {
-      setBusy(false);
-      setStopRequested(false);
-      stopRequestedRef.current = false;
-      abortRef.current = null;
-      inputRef.current?.focus();
-    }
-  }, [
-    input,
-    busy,
-    messages,
-    language,
-    conversationId,
-    thinkingEnabled,
-    updateAssistantMessage,
-  ]);
-
-  const stopGeneration = useCallback(async () => {
-    if (!busy || stopRequestedRef.current) return;
-
-    stopRequestedRef.current = true;
-
-    setStopRequested(true);
-    setAgentStatus("stopping");
-
-    try {
-      const response = await fetch(CHAT_STOP_URL, {
-        method: "POST",
-
         headers: {
           "Content-Type": "application/json",
-          ...(getToken()
-            ? {
-                Authorization: `Bearer ${getToken()}`,
-              }
-            : {}),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-
         body: JSON.stringify({
-          conversation_id: conversationId,
+          message: text,
+          deep_thinking: deepThinking,
+          language,
+          memory_key: activeId || undefined,
         }),
+        signal: controller.signal,
       });
-
-      const data = await response.json().catch(
-        () => ({})
-      );
-
-      if (!response.ok || data.success === false) {
-        throw new Error(
-          getErrorMessage(
-            data,
-            "Unable to stop generation."
-          )
-        );
+      if (!res.ok || !res.body) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.message || `Request failed (${res.status})`);
       }
-
-      setAgentStatus(
-        data.status === "no_active_request"
-          ? "completed"
-          : "stopping"
-      );
-
-    } catch (stopError) {
-      console.error(
-        "[ANTIMATE AI] Stop request failed:",
-        stopError
-      );
-
-      stopRequestedRef.current = false;
-      setStopRequested(false);
-
-      setError(
-        stopError.message ||
-          "Ntibyashobotse guhagarika generation."
-      );
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        setMessages((prev) => {
+          const next = [...prev];
+          const last = next[next.length - 1];
+          if (last && last.role === "assistant") {
+            next[next.length - 1] = { ...last, text: buffer };
+          }
+          return next;
+        });
+      }
+      setMessages((prev) => {
+        const next = [...prev];
+        const last = next[next.length - 1];
+        if (last && last.role === "assistant") {
+          next[next.length - 1] = { ...last, pending: false, createdAt: new Date().toISOString() };
+        }
+        return next;
+      });
+    } catch (err) {
+      if (err.name === "AbortError") {
+        setMessages((prev) => {
+          const next = [...prev];
+          const last = next[next.length - 1];
+          if (last && last.role === "assistant") {
+            next[next.length - 1] = { ...last, pending: false, text: last.text || "Generation stopped." };
+          }
+          return next;
+        });
+      } else {
+        setError(err.message || "Something went wrong.");
+        setMessages((prev) => {
+          const next = [...prev];
+          const last = next[next.length - 1];
+          if (last && last.role === "assistant" && !last.text) next.pop();
+          return next;
+        });
+      }
+    } finally {
+      setSending(false);
+      abortRef.current = null;
     }
-  }, [busy, conversationId]);
+  }, [draft, sending, activeId, token, deepThinking, language]);
 
-  const handleSubmit = (event) => {
-    event.preventDefault();
-    sendMessage();
-  };
+  const stop = useCallback(() => abortRef.current?.abort(), []);
 
-  const handleKeyDown = (event) => {
-    if (
-      event.key === "Enter" &&
-      !event.shiftKey &&
-      !event.nativeEvent.isComposing
-    ) {
-      event.preventDefault();
-      sendMessage();
-    }
-  };
+  const newChat = useCallback(() => {
+    setActiveId(null); setMessages([]); setDraft(""); setError("");
+    if (typeof window !== "undefined" && window.innerWidth < 820) setSidebarOpen(false);
+  }, []);
 
-  const copyMessage = async (message) => {
-    try {
-      await navigator.clipboard.writeText(
-        message.text || ""
-      );
+  const openConversation = useCallback((id) => {
+    setActiveId(id);
+    if (typeof window !== "undefined" && window.innerWidth < 820) setSidebarOpen(false);
+  }, []);
 
-      setCopiedId(message.id);
+  const toggleLike = useCallback((id) => {
+    setLikedIds((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+    setDislikedIds((prev) => { if (!prev.has(id)) return prev; const n = new Set(prev); n.delete(id); return n; });
+  }, []);
+  const toggleDislike = useCallback((id) => {
+    setDislikedIds((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+    setLikedIds((prev) => { if (!prev.has(id)) return prev; const n = new Set(prev); n.delete(id); return n; });
+  }, []);
 
-      setTimeout(() => {
-        setCopiedId((current) =>
-          current === message.id ? null : current
-        );
-      }, 1500);
+  const copyMessage = useCallback(async (text) => {
+    try { await navigator.clipboard.writeText(text); } catch {}
+  }, []);
 
-    } catch {
-      setError(
-        "Ntibyashobotse gukoporora ubutumwa."
-      );
-    }
-  };
+  const hasMessages = messages.length > 0;
+  const activeConversation = conversations.find((c) => c.id === activeId) || null;
 
   return (
-    <div className={`antimate-app ${theme}`}>
-
-      {/* SIDEBAR */}
-      <aside
-        className={`antimate-sidebar ${
-          sidebarOpen ? "expanded" : "collapsed"
-        }`}
-      >
-        <div className="antimate-sidebar-top">
-
-          <div className="antimate-brand">
+    <div className={`antimate-app ${isDark ? "dark" : "light"}`}>
+      <div className="antimate-topbar">
+        <div className="antimate-topbar-left">
+          <div className="antimate-logo-wrap">
             <AnimatedLogo
               sidebarOpen={sidebarOpen}
               onToggleSidebar={() => setSidebarOpen((v) => !v)}
             />
-            {sidebarOpen && (
-              <span>ANTIMATE</span>
-            )}
+            <span className="antimate-logo-text">ANTIMATE</span>
           </div>
-
         </div>
 
-        <button
-          type="button"
-          className="antimate-new-chat"
-          onClick={newChat}
-          disabled={busy}
-          title="New conversation"
-        >
-          <Icon name="plus" />
-
-          {sidebarOpen && (
-            <span>New chat</span>
+        <div className="antimate-topbar-center">
+          {activeConversation && (
+            <span className="antimate-convo-name">
+              {activeConversation.title?.slice(0, 44) || ""}
+            </span>
           )}
-        </button>
+        </div>
 
-        {sidebarOpen && (
-          <div className="antimate-sidebar-section">
-
-            <div className="antimate-sidebar-label">
-              YOUR SPACE
-            </div>
-
-            <div className="antimate-sidebar-label antimate-history-heading">CONVERSATIONS</div>
-            <div className="antimate-conversation-list">
-              {savedConversations.length === 0 ? (
-                <div className="antimate-sidebar-empty">No conversations yet</div>
-              ) : [...savedConversations]
-                .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || (b.updatedAt || 0) - (a.updatedAt || 0))
-                .map((conversation) => (
-                  <div className={`antimate-conversation-row ${conversation.id === conversationId ? "active" : ""} ${conversation.pinned ? "pinned" : ""}`} key={conversation.id}>
-                    {renamingConversationId === conversation.id ? (
-                      <form className="antimate-rename-form" onSubmit={(event) => { event.preventDefault(); commitRenameConversation(conversation.id); }}>
-                        <input
-                          autoFocus
-                          value={renameDraft}
-                          maxLength={80}
-                          onChange={(event) => setRenameDraft(event.target.value)}
-                          onKeyDown={(event) => { if (event.key === "Escape") setRenamingConversationId(null); }}
-                          aria-label="Conversation name"
-                        />
-                        <button type="submit" title="Save name" aria-label="Save name"><Icon name="check" size={14} /></button>
-                      </form>
-                    ) : (
-                      <>
-                        <button type="button" className="antimate-conversation-item"
-                          onClick={() => openConversation(conversation)} disabled={busy} title={conversation.title}>
-                          <span className="antimate-conversation-title">
-                            {conversation.pinned ? <span className="antimate-pin-mark" aria-label="Pinned">◆</span> : null}
-                            {conversation.title}
-                          </span>
-                          <span className="antimate-conversation-date">{new Date(conversation.updatedAt || Date.now()).toLocaleDateString()}</span>
-                        </button>
-                        <div className="antimate-conversation-menu-wrap">
-                          <button type="button" className="antimate-conversation-menu-button"
-                            onClick={() => setOpenConversationMenu((current) => current === conversation.id ? null : conversation.id)}
-                            disabled={busy} aria-label="Conversation options" aria-expanded={openConversationMenu === conversation.id} title="More options">
-                            <Icon name="more" size={17} />
-                          </button>
-                          {openConversationMenu === conversation.id && (
-                            <div className="antimate-conversation-menu" role="menu">
-                              <button type="button" role="menuitem" onClick={() => beginRenameConversation(conversation)}>
-                                <Icon name="edit" size={15} /> Rename
-                              </button>
-                              <button type="button" role="menuitem" onClick={() => togglePinConversation(conversation.id)}>
-                                <Icon name="pin" size={15} /> {conversation.pinned ? "Unpin" : "Pin"}
-                              </button>
-                              <button type="button" role="menuitem" className="danger" onClick={() => deleteConversation(conversation.id)}>
-                                <Icon name="trash" size={15} /> Delete
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </>
-                    )}
-                  </div>
-                ))}
-            </div>
-          </div>
-        )}
-
-        <div className="antimate-sidebar-bottom">
-
+        <div className="antimate-topbar-right">
           <button
             type="button"
-            className="antimate-icon-button"
-            onClick={toggleTheme}
-            title="Appearance"
-            aria-label="Toggle appearance"
+            className="antimate-ghost-btn"
+            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            onClick={() => setTheme(isDark ? "light" : "dark")}
           >
-            <Icon
-              name={theme === "light" ? "moon" : "sun"}
-            />
+            {isDark ? <Icon.Sun /> : <Icon.Moon />}
+          </button>
+          <button type="button" className="antimate-ghost-btn antimate-share" aria-label="Share conversation">
+            <Icon.Share />
+            <span>Share</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="antimate-body">
+        <aside
+          className={`antimate-sidebar ${sidebarOpen ? "open" : "closed"}`}
+          aria-hidden={!sidebarOpen}
+        >
+          <button type="button" className="antimate-new-chat" onClick={newChat} disabled={sending}>
+            <Icon.Plus />
+            New chat
           </button>
 
-          {sidebarOpen && (
-            <div className="antimate-account">
-
-              <div className="antimate-avatar">
-                {signedIn ? "U" : "G"}
-              </div>
-
-              <div className="antimate-account-info">
-                <strong>
-                  {signedIn ? "Account" : "Guest"}
-                </strong>
-
-                <span>
-                  {signedIn ? "Signed in" : "Guest session"}
-                </span>
-              </div>
-
-            </div>
-          )}
-
-        </div>
-      </aside>
-
-      {/* MAIN */}
-      <main className="antimate-main">
-
-        {/* HEADER */}
-        <header className="antimate-header">
-
-          <div className="antimate-header-left">
-
-            {!sidebarOpen && (
-              <div
-                className="antimate-logo-wrap"
-                onMouseEnter={() => {}}
-                onMouseLeave={() => {}}
-              >
-                <AnimatedLogo
-                  sidebarOpen={sidebarOpen}
-                  onToggleSidebar={() => setSidebarOpen(true)}
-                />
-              </div>
-            )}
-
-            <div className="antimate-model-name">
-              ANTIMATE AI
-
-              <span
-                className={`antimate-model-indicator ${busy ? "working" : ""}`}
-                aria-label={busy ? `Working for ${elapsedSeconds} seconds` : "Ready"}
-              >
-                {busy ? `${elapsedSeconds}s` : ""}
-              </span>
-            </div>
-
-          </div>
-
-          <div className="antimate-header-right">
-
-            <button
-              type="button"
-              className={`antimate-thinking-toggle ${
-                thinkingEnabled ? "active" : ""
-              }`}
-              onClick={toggleThinking}
-              disabled={busy}
-              aria-pressed={thinkingEnabled}
-              title={
-                thinkingEnabled
-                  ? "Thinking mode enabled"
-                  : "Thinking mode disabled"
-              }
-            >
-              <Icon name="brain" size={17} />
-
-              <span>Thinking</span>
-
-              <span className="antimate-toggle-state">
-                {thinkingEnabled ? "ON" : "OFF"}
-              </span>
-            </button>
-
-            <select
-              className="antimate-language"
-              value={language}
-              onChange={(event) =>
-                setLanguage(event.target.value)
-              }
-              disabled={busy}
-              aria-label="Language"
-            >
-              <option value="rw">RW</option>
-              <option value="en">EN</option>
-            </select>
-
-          </div>
-
-        </header>
-
-        {/* CHAT AREA */}
-        <section className="antimate-chat-area">
-
-          <div
-            className={`antimate-chat-content ${
-              messages.length === 0
-                ? "welcome-mode"
-                : ""
-            }`}
-          >
-
-            {messages.length === 0 ? (
-
-              <div className="antimate-welcome">
-
-                <div className="antimate-welcome-mark">
-                  A
-                </div>
-
-                <h1>
-                  {language === "rw"
-                    ? "Muraho. Ndi ANTIMATE."
-                    : "Hello. I'm ANTIMATE."}
-                </h1>
-
-                <p>
-                  {language === "rw"
-                    ? "Ni iki twaganiraho uyu munsi?"
-                    : "What would you like to explore today?"}
-                </p>
-
-              </div>
-
+          <div className="antimate-convo-list">
+            {conversations.length === 0 ? (
+              <div className="antimate-convo-empty">No conversations yet</div>
             ) : (
-
-              <div className="antimate-messages">
-
-                {messages.map((message) => (
-
-                  <article
-                    className={`antimate-message ${message.role}`}
-                    key={message.id}
-                  >
-
-                    {message.role === "assistant" && (
-                      <div className="antimate-message-avatar">
-                        A
-                      </div>
-                    )}
-
-                    <div className="antimate-message-body">
-
-                      {message.role === "user" ? (
-
-                        <div className="antimate-user-bubble">
-                          {message.text}
-                        </div>
-
-                      ) : (
-
-                        <>
-
-                          {message.status &&
-                            message.status !== "completed" &&
-                            message.status !== "failed" && (
-                              <div className="antimate-agent-status">
-
-                                {message.streaming && (
-                                  <span className="antimate-status-dot" />
-                                )}
-
-                                {formatStatus(message.status)}
-
-                              </div>
-                            )}
-
-                          <div className="antimate-assistant-text">
-
-                            {message.text || (
-                              message.streaming
-                                ? " "
-                                : message.status === "stopped"
-                                  ? "Generation stopped."
-                                  : message.status === "failed"
-                                    ? "Generation failed."
-                                    : ""
-                            )}
-
+              conversations.map((c) => (
+                <div key={c.id} className={`antimate-convo-row ${c.id === activeId ? "active" : ""}`}>
+                  {renamingId === c.id ? (
+                    <form
+                      className="antimate-rename"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        setConversations((prev) =>
+                          prev.map((x) => x.id === c.id ? { ...x, title: renameValue || x.title } : x)
+                        );
+                        setRenamingId(null);
+                        setRenameValue("");
+                      }}
+                    >
+                      <input
+                        autoFocus
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        onBlur={() => setRenamingId(null)}
+                      />
+                      <button type="submit" aria-label="Confirm"><Icon.Check /></button>
+                    </form>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="antimate-convo-item"
+                        onClick={() => openConversation(c.id)}
+                        disabled={sending}
+                      >
+                        {c.pinned && <span className="antimate-pin"><Icon.Pin /></span>}
+                        <span className="antimate-convo-title">{c.title?.slice(0, 26)}</span>
+                      </button>
+                      <div className="antimate-convo-menu-wrap">
+                        <button
+                          type="button"
+                          className="antimate-convo-menu-btn"
+                          onClick={() => setOpenMenuId((v) => (v === c.id ? null : c.id))}
+                        >
+                          <Icon.More />
+                        </button>
+                        {openMenuId === c.id && (
+                          <div className="antimate-convo-menu" role="menu">
+                            <button onClick={() => { setRenamingId(c.id); setRenameValue(c.title); setOpenMenuId(null); }}>
+                              Rename
+                            </button>
+                            <button onClick={() => {
+                              setConversations((prev) =>
+                                prev.map((x) => x.id === c.id ? { ...x, pinned: !x.pinned } : x)
+                              );
+                              setOpenMenuId(null);
+                            }}>
+                              {c.pinned ? "Unpin" : "Pin"}
+                            </button>
+                            <button className="danger" onClick={() => {
+                              setConversations((prev) => prev.filter((x) => x.id !== c.id));
+                              if (activeId === c.id) newChat();
+                              setOpenMenuId(null);
+                            }}>
+                              Delete
+                            </button>
                           </div>
-
-                          {message.images?.length > 0 && (
-                            <div className="antimate-image-gallery">
-
-                              {message.images.map((image, index) => (
-
-                                <a
-                                  key={`${message.id}-image-${index}`}
-                                  className="antimate-image-item"
-                                  href={image.source}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  title={image.title}
-                                >
-
-                                  <img
-                                    src={image.image}
-                                    alt={image.title}
-                                    loading="lazy"
-                                    onError={(event) => {
-                                      event.currentTarget.classList.add(
-                                        "image-load-failed"
-                                      );
-                                    }}
-                                  />
-
-                                  <span className="antimate-image-title">
-                                    {image.title}
-                                  </span>
-
-                                </a>
-
-                              ))}
-
-                            </div>
-                          )}
-
-                          {message.toolView && (
-                            <details className="antimate-extra">
-
-                              <summary>
-                                Tool activity
-                              </summary>
-
-                              <pre>
-                                {typeof message.toolView === "string"
-                                  ? message.toolView
-                                  : JSON.stringify(
-                                      message.toolView,
-                                      null,
-                                      2
-                                    )}
-                              </pre>
-
-                            </details>
-                          )}
-
-                          {message.reasoningSummary && (
-                            <details className="antimate-extra">
-
-                              <summary>
-                                Thinking summary
-                              </summary>
-
-                              <p>
-                                {message.reasoningSummary}
-                              </p>
-
-                            </details>
-                          )}
-
-                          {!message.streaming &&
-                            (message.text || message.images?.length > 0) && (
-                              <div className="antimate-message-actions">
-
-                                <button
-                                  type="button"
-                                  className="antimate-icon-button"
-                                  onClick={() =>
-                                    copyMessage(message)
-                                  }
-                                  aria-label="Copy response"
-                                  title="Copy response"
-                                >
-                                  <Icon
-                                    name={
-                                      copiedId === message.id
-                                        ? "check"
-                                        : "copy"
-                                    }
-                                    size={16}
-                                  />
-                                </button>
-
-                              </div>
-                            )}
-
-                        </>
-
-                      )}
-
-                    </div>
-
-                  </article>
-
-                ))}
-
-                <div ref={bottomRef} />
-
-              </div>
-
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              ))
             )}
-
           </div>
 
-        </section>
-
-        {/* COMPOSER */}
-        <footer className="antimate-composer-area">
-
-          {error && (
-            <div className="antimate-error">
-
-              {error}
-
-              <button
-                type="button"
-                onClick={() => setError("")}
-                aria-label="Dismiss error"
-              >
-                <Icon name="close" size={15} />
-              </button>
-
+          <div className="antimate-sidebar-foot">
+            <div className="antimate-user">
+              <div className="antimate-user-avatar">A</div>
+              <span className="antimate-user-label">Guest</span>
             </div>
-          )}
+          </div>
+        </aside>
 
-          {busy && (
-            <div className="antimate-live-status">
+        <main className="antimate-main">
+          <div className="antimate-scroll" ref={scrollRef}>
+            {!hasMessages ? (
+              <div className="antimate-welcome">
+                <h1 className="antimate-welcome-title">Hello, I'm ANTIMATE</h1>
+                <p className="antimate-welcome-sub">
+                  Ask me anything. I can search the web, find images, read pages, calculate and more.
+                </p>
+              </div>
+            ) : (
+              <div className="antimate-stream">
+                {messages.map((m) => (
+                  <Turn
+                    key={m.id}
+                    message={m}
+                    elapsed={elapsed}
+                    liked={likedIds.has(m.id)}
+                    disliked={dislikedIds.has(m.id)}
+                    onLike={() => toggleLike(m.id)}
+                    onDislike={() => toggleDislike(m.id)}
+                    onCopy={() => copyMessage(m.text)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
 
-              <span className="antimate-status-dot" />
+          <div className="antimate-composer-wrap">
+            {error && (
+              <div className="antimate-error" role="alert">
+                <span>{error}</span>
+                <button type="button" onClick={() => setError("")}><Icon.Close /></button>
+              </div>
+            )}
 
-              {stopRequested
-                ? "Stopping generation..."
-                : formatStatus(agentStatus) ||
-                  "ANTIMATE is working..."}
+            <div className="antimate-composer">
+              <textarea
+                ref={textareaRef}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    send();
+                  }
+                }}
+                placeholder="Message ANTIMATE…"
+                rows={1}
+                disabled={sending}
+              />
 
-            </div>
-          )}
-
-          <form
-            className="antimate-composer"
-            onSubmit={handleSubmit}
-          >
-
-            <textarea
-              ref={inputRef}
-              value={input}
-              onChange={(event) =>
-                setInput(event.target.value)
-              }
-              onKeyDown={handleKeyDown}
-              placeholder={
-                language === "rw"
-                  ? "Andika ubutumwa..."
-                  : "Message ANTIMATE..."
-              }
-              rows={1}
-              maxLength={MAX_MESSAGE_LENGTH}
-              disabled={busy}
-            />
-
-            <div className="antimate-composer-bottom">
-
-              <span className="antimate-composer-hint">
-                {language === "rw"
-                  ? "Enter wohereza · Shift + Enter ugakora umurongo mushya"
-                  : "Enter to send · Shift + Enter for a new line"}
-              </span>
-
-              <span className="antimate-character-count">
-                {input.length}/{MAX_MESSAGE_LENGTH}
-              </span>
-
-              {busy ? (
+              <div className="antimate-composer-row">
+                <button
+                  type="button"
+                  className={`antimate-chip ${deepThinking ? "on" : ""}`}
+                  onClick={() => setDeepThinking((v) => !v)}
+                  disabled={sending}
+                  aria-pressed={deepThinking}
+                >
+                  Deep thinking
+                </button>
 
                 <button
                   type="button"
-                  className="antimate-stop"
-                  onClick={stopGeneration}
-                  disabled={stopRequested}
-                  aria-label="Stop generation"
-                  title="Stop generation"
+                  className={`antimate-ghost-btn antimate-mic ${micActive ? "listening" : ""}`}
+                  onClick={toggleMic}
+                  aria-pressed={micActive}
+                  aria-label="Voice input"
+                  disabled={sending}
                 >
-                  <Icon name="stop" size={18} />
-
-                  <span>
-                    {stopRequested ? "Stopping" : "Stop"}
-                  </span>
-
+                  <Icon.Mic />
                 </button>
 
-              ) : (
+                <div className="antimate-composer-meta">
+                  {sending && <span className="antimate-inline-status">Thinking · {elapsed}s</span>}
+                  <select
+                    className="antimate-select"
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                    disabled={sending}
+                  >
+                    <option value="English">English</option>
+                    <option value="Kinyarwanda">Kinyarwanda</option>
+                  </select>
+                </div>
 
-                <button
-                  type="submit"
-                  className="antimate-send"
-                  disabled={!input.trim()}
-                  aria-label="Send message"
-                  title="Send message"
-                >
-                  <Icon name="send" size={19} />
-                </button>
-
-              )}
-
+                {sending ? (
+                  <button type="button" className="antimate-send antimate-stop" onClick={stop} aria-label="Stop">
+                    <Icon.Stop />
+                  </button>
+                ) : (
+                  <button type="button" className="antimate-send" onClick={send} disabled={!draft.trim()} aria-label="Send">
+                    <Icon.Send />
+                  </button>
+                )}
+              </div>
             </div>
 
-          </form>
+            <div className="antimate-hint">ANTIMATE can make mistakes. Verify important information.</div>
+          </div>
+        </main>
+      </div>
 
-          <div className="antimate-disclaimer">
-            ANTIMATE can make mistakes. Verify important information.
+      {lightbox && (
+        <div
+          className="antimate-image-lightbox"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setLightbox(null)}
+        >
+          <button
+            type="button"
+            className="antimate-image-lightbox-close"
+            aria-label="Close image"
+            onClick={(e) => { e.stopPropagation(); setLightbox(null); }}
+          >
+            ×
+          </button>
+          <img src={lightbox} alt="" onClick={(e) => e.stopPropagation()} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* =========================================================
+   TURN
+   ========================================================= */
+function Turn({ message, elapsed, liked, disliked, onLike, onDislike, onCopy }) {
+  if (message.role === "user") {
+    return (
+      <div className="antimate-turn user">
+        <div className="antimate-user-row">
+          <p className="antimate-user-text">{message.text}</p>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="antimate-turn assistant">
+      <div className="antimate-answer">
+        {message.pending && !message.text && (
+          <div className="antimate-answer-meta">
+            <span className="antimate-answer-status">
+              <span className="antimate-dot" />
+              Analyzing
+              {elapsed > 0 && <span className="antimate-elapsed">· {elapsed}s</span>}
+            </span>
+          </div>
+        )}
+
+        {message.text && (
+          <div className="antimate-assistant-text">
+            <span className="antimate-text-segment">{message.text}</span>
+            {message.pending && <span className="antimate-caret" />}
+          </div>
+        )}
+
+        <div className="antimate-answer-footer">
+          <div className="antimate-tool-left">
+            {message.reasoning ? (
+              <details className="antimate-tool-text">
+                <summary>Reasoning</summary>
+                <pre>{message.reasoning}</pre>
+              </details>
+            ) : (
+              <details className="antimate-tool-text antimate-details">
+                <summary>Tool activity</summary>
+                <p>No tools were executed for this response.</p>
+              </details>
+            )}
           </div>
 
-        </footer>
-
-      </main>
-
+          <div className="antimate-answer-actions">
+            <button type="button" className="antimate-ghost-btn" aria-label="Copy" onClick={onCopy}>
+              <Icon.Copy />
+            </button>
+            <button type="button" className={`antimate-ghost-btn ${liked ? "liked" : ""}`} aria-label="Like" onClick={onLike}>
+              <Icon.ThumbsUp />
+            </button>
+            <button type="button" className={`antimate-ghost-btn ${disliked ? "liked" : ""}`} aria-label="Dislike" onClick={onDislike}>
+              <Icon.ThumbsDown />
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

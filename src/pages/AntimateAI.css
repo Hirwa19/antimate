@@ -1047,74 +1047,89 @@ body {
 
 
 /* =========================================================
-   ANTIMATE AI — NEW MESSAGE CONTROLS
+   ANTIMATE AI — MESSAGE CONTROLS
+   Consolidated CSS overrides
 ========================================================= */
 
-/* Reasoning: single left-aligned section */
+/* ANSWER FOOTER: LEFT INFORMATION, RIGHT ACTIONS */
 
-.antimate-reasoning {
+.antimate-answer-footer {
   display: flex;
-  justify-content: flex-start;
   align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
   width: 100%;
-  margin: 0 0 12px;
+  min-width: 0;
+  min-height: 28px;
+  margin-top: 2px;
+  direction: ltr;
+}
+
+.antimate-tool-left {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+  margin-right: auto;
   text-align: left;
 }
 
-.antimate-reasoning .antimate-tool-text {
-  width: 100%;
+.antimate-tool-left .antimate-tool-text {
+  max-width: 100%;
+  margin: 0;
   text-align: left;
 }
 
-.antimate-reasoning pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  text-align: left;
+.antimate-answer-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-left: auto;
 }
 
-/* User question edit icon */
+.antimate-answer-actions .antimate-ghost-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+
+.antimate-answer-actions .speaking {
+  color: var(--accent);
+}
+
+.antimate-ghost-btn.liked {
+  color: var(--accent-strong);
+}
+
+/* USER QUESTION EDIT */
 
 .antimate-user-row {
   position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 92%;
 }
 
 .antimate-edit-message {
+  display: inline-grid;
+  flex: 0 0 28px;
+  place-items: center;
+  width: 28px;
+  height: 28px;
   opacity: 0;
-  transition: opacity 0.2s ease;
-  flex-shrink: 0;
+  transition: opacity var(--t), background var(--t);
 }
 
 .antimate-turn.user:hover .antimate-edit-message,
 .antimate-edit-message:focus-visible {
   opacity: 1;
-}
-
-/* TTS */
-
-.antimate-answer-actions .speaking {
-  color: var(--accent-color, #6366f1);
-}
-
-/* Microphone */
-
-.antimate-mic {
-  display: inline-flex !important;
-  visibility: visible !important;
-  opacity: 1;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.antimate-mic.listening {
-  color: #ef4444;
-  animation: antimate-mic-pulse 1s infinite;
-}
-
-@keyframes antimate-mic-pulse {
-  50% {
-    opacity: 0.45;
-  }
 }
 
 @media (hover: none) {
@@ -1123,91 +1138,50 @@ body {
   }
 }
 
-/* =====================================================
-   ANTIMATE AI — ANSWER FOOTER LAYOUT
-===================================================== */
-
-.antimate-answer-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  width: 100%;
-  margin-top: 12px;
-  min-width: 0;
-}
-
-.antimate-tool-left {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  flex-wrap: wrap;
-  gap: 12px;
-  min-width: 0;
-  flex: 1 1 auto;
-  text-align: left;
-}
-
-.antimate-tool-left .antimate-tool-text {
-  margin: 0;
-  text-align: left;
-}
-
-.antimate-answer-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex: 0 0 auto;
-  gap: 4px;
-  margin-left: auto;
-}
-
-.antimate-answer-actions .antimate-ghost-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* USER QUESTION EDIT ICON */
-
-.antimate-user-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.antimate-edit-message {
-  flex: 0 0 auto;
-  opacity: 0.65;
-  transition: opacity 0.2s ease;
-}
-
-.antimate-user-row:hover .antimate-edit-message {
-  opacity: 1;
-}
-
-/* MICROPHONE — ALWAYS VISIBLE IN BOTH LANGUAGES */
+/* MICROPHONE */
 
 .antimate-composer-row .antimate-mic {
-  display: inline-flex !important;
-  visibility: visible !important;
-  opacity: 1 !important;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 34px;
-  width: 34px;
-  height: 34px;
-  min-width: 34px;
+  display: inline-grid;
+  flex: 0 0 30px;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
   position: relative;
+  visibility: visible;
+  opacity: 1;
   z-index: 2;
 }
 
-.antimate-composer-row .antimate-mic svg {
+.antimate-mic svg {
   display: block;
   visibility: visible;
 }
 
-/* MOBILE */
+.antimate-mic.listening {
+  color: var(--danger);
+  background: rgba(239, 91, 104, 0.14);
+  animation: antimate-mic-pulse 1s infinite;
+}
+
+.antimate-mic.listening::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+@keyframes antimate-mic-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* RESPONSIVE */
 
 @media (max-width: 600px) {
   .antimate-answer-footer {
@@ -1221,5 +1195,26 @@ body {
 
   .antimate-answer-actions {
     gap: 2px;
+  }
+}
+
+@media (max-width: 480px) {
+  .antimate-answer-actions .antimate-ghost-btn {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+@media (max-width: 360px) {
+  .antimate-composer-row .antimate-mic {
+    flex-basis: 28px;
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+  }
+
+  .antimate-answer-actions .antimate-ghost-btn {
+    width: 24px;
+    height: 24px;
   }
 }

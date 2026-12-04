@@ -411,6 +411,33 @@ const Icon = {
       <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
     </svg>
   ),
+
+    Settings: () => (
+    <svg viewBox="0 0 24 24" width="15" height="15"
+      fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.7 2.94-.08-.02a1.7 1.7 0 0 0-1.72.5l-.06.06h-3.4l-.02-.08a1.7 1.7 0 0 0-1.2-1.2l-.08-.02-1.7-2.94.06-.06A1.7 1.7 0 0 0 9.6 15l-.08-.02v-3.4l.08-.02a1.7 1.7 0 0 0 1.2-1.2l.02-.08 2.94-1.7.06.06a1.7 1.7 0 0 0 1.88.34l.06-.06h3.4l.02.08a1.7 1.7 0 0 0 1.2 1.2l.08.02v3.4l-.08.02a1.7 1.7 0 0 0-.96 1.36z" />
+    </svg>
+  ),
+
+  Back: () => (
+    <svg viewBox="0 0 24 24" width="15" height="15"
+      fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round">
+      <path d="M19 12H5M12 19l-7-7 7-7" />
+    </svg>
+  ),
+
+  Logout: () => (
+    <svg viewBox="0 0 24 24" width="15" height="15"
+      fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round">
+      <path d="M10 17l5-5-5-5" />
+      <path d="M15 12H3" />
+      <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" />
+    </svg>
+  ),
 };
 
 /* =========================================================
@@ -514,6 +541,8 @@ export default function AntimateAI() {
   const [elapsed, setElapsed] = useState(0);
 
   const [openMenuId, setOpenMenuId] = useState(null);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+const profileMenuRef = useRef(null);
   const [renamingId, setRenamingId] = useState(null);
   const [renameValue, setRenameValue] = useState("");
 
@@ -643,6 +672,71 @@ export default function AntimateAI() {
     return () => document.removeEventListener("mousedown", onClick);
   }, [sidebarOpen]);
 
+    /* =======================================================
+     USER PROFILE MENU
+  ======================================================= */
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+
+    const handleOutsideClick = (event) => {
+      if (
+        profileMenuRef.current &&
+        !profileMenuRef.current.contains(event.target)
+      ) {
+        setProfileMenuOpen(false);
+      }
+    };
+
+    const handleEscape = (event) => {
+      if (event.key === "Escape") {
+        setProfileMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [profileMenuOpen]);
+
+  const handleBack = useCallback(() => {
+    setProfileMenuOpen(false);
+
+    if (window.history.length > 1) {
+      window.history.back();
+    }
+  }, []);
+
+  const handleSignOut = useCallback(() => {
+    setProfileMenuOpen(false);
+
+    try {
+      localStorage.removeItem("token");
+      sessionStorage.removeItem("token");
+    } catch (storageError) {
+      console.warn(
+        "[ANTIMATE AI] Could not clear authentication token:",
+        storageError
+      );
+    }
+
+    stopSpeech();
+
+    try {
+      recognitionRef.current?.stop();
+    } catch {
+      // Recognition may already be stopped.
+    }
+
+    abortRef.current?.abort();
+
+    window.location.assign("/login");
+  }, [stopSpeech]);
+  
   /* =======================================================
      LIGHTBOX
   ======================================================= */
@@ -1712,16 +1806,92 @@ export default function AntimateAI() {
           </div>
 
           <div className="antimate-sidebar-foot">
-            <div className="antimate-user">
-              <div className="antimate-user-avatar">
-                {getToken() ? "U" : "G"}
-              </div>
+  <div className="antimate-user-profile-row" ref={profileMenuRef}>
+    <div className="antimate-user">
+      <div className="antimate-user-avatar">
+        {getToken() ? "U" : "G"}
+      </div>
 
-              <span className="antimate-user-label">
-                {getToken() ? "Account" : "Guest"}
-              </span>
-            </div>
-          </div>
+      <span className="antimate-user-label">
+        {getToken() ? "Account" : "Guest"}
+      </span>
+    </div>
+
+    <button
+      type="button"
+      className={`antimate-profile-more ${
+        profileMenuOpen ? "active" : ""
+      }`}
+      aria-label="User options"
+      aria-haspopup="menu"
+      aria-expanded={profileMenuOpen}
+      title="User options"
+      onClick={() =>
+        setProfileMenuOpen((previous) => !previous)
+      }
+    >
+      <Icon.More />
+    </button>
+
+    {profileMenuOpen && (
+      <div className="antimate-profile-menu" role="menu">
+
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            setTheme((previous) =>
+              previous === "dark" ? "light" : "dark"
+            );
+            setProfileMenuOpen(false);
+          }}
+        >
+          {isDark ? <Icon.Sun /> : <Icon.Moon />}
+
+          <span>
+            {isDark ? "Light mode" : "Dark mode"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="menuitem"
+          disabled
+          title="Settings page will be connected later"
+        >
+          <Icon.Settings />
+          <span>Settings</span>
+          <span className="antimate-menu-soon">Soon</span>
+        </button>
+
+        <button
+          type="button"
+          role="menuitem"
+          onClick={handleBack}
+        >
+          <Icon.Back />
+          <span>Back</span>
+        </button>
+
+        {getToken() && (
+          <>
+            <div className="antimate-profile-menu-divider" />
+
+            <button
+              type="button"
+              role="menuitem"
+              className="antimate-profile-signout"
+              onClick={handleSignOut}
+            >
+              <Icon.Logout />
+              <span>Sign out</span>
+            </button>
+          </>
+        )}
+      </div>
+    )}
+  </div>
+</div>
         </aside>
 
         {/* MAIN */}

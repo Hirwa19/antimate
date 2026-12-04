@@ -1840,7 +1840,12 @@ const handleSignOut = useCallback(() => {
     </button>
 
     {profileMenuOpen && (
-      <div className="antimate-profile-menu" role="menu">
+      <div
+  className={`antimate-profile-menu ${
+    isDark ? "dark" : "light"
+  }`}
+  role="menu"
+>
 
         <button
           type="button"

@@ -1351,3 +1351,65 @@ body {
     transform: translateY(0);
   }
 }
+
+/* =========================================
+   PROFILE THREE-DOT MENU — THEME FIX
+========================================= */
+
+.antimate-profile-menu {
+  background: var(--antimate-surface, #ffffff);
+  color: var(--antimate-text, #202123);
+  border: 1px solid var(--antimate-border, #e5e7eb);
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.antimate-profile-menu.light {
+  background: #ffffff;
+  color: #202123;
+  border-color: #e5e7eb;
+}
+
+.antimate-profile-menu.dark {
+  background: #242424;
+  color: #f3f4f6;
+  border-color: #414141;
+}
+
+.antimate-profile-menu button {
+  color: inherit;
+}
+
+.antimate-profile-menu.dark button {
+  color: #f3f4f6;
+}
+
+.antimate-profile-menu.light button {
+  color: #202123;
+}
+
+.antimate-profile-menu.dark button:hover:not(:disabled) {
+  background: #363636;
+}
+
+.antimate-profile-menu.light button:hover:not(:disabled) {
+  background: #f2f2f2;
+}
+
+.antimate-profile-menu.dark button:disabled {
+  color: #858585;
+}
+
+.antimate-profile-menu.dark .antimate-profile-menu-divider {
+  background: #414141;
+}
+
+.antimate-profile-menu.dark .antimate-menu-soon {
+  color: #a1a1aa;
+}
+
+.antimate-profile-menu.dark .antimate-profile-signout {
+  color: #ff7777;
+}

@@ -1044,3 +1044,81 @@ body {
   .antimate-ring-seg-3 { animation: none; }
   .antimate-caret { animation: none; }
 }
+
+
+/* =========================================================
+   ANTIMATE AI — NEW MESSAGE CONTROLS
+========================================================= */
+
+/* Reasoning: single left-aligned section */
+
+.antimate-reasoning {
+  display: flex;
+  justify-content: flex-start;
+  align-items: flex-start;
+  width: 100%;
+  margin: 0 0 12px;
+  text-align: left;
+}
+
+.antimate-reasoning .antimate-tool-text {
+  width: 100%;
+  text-align: left;
+}
+
+.antimate-reasoning pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+/* User question edit icon */
+
+.antimate-user-row {
+  position: relative;
+}
+
+.antimate-edit-message {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  flex-shrink: 0;
+}
+
+.antimate-turn.user:hover .antimate-edit-message,
+.antimate-edit-message:focus-visible {
+  opacity: 1;
+}
+
+/* TTS */
+
+.antimate-answer-actions .speaking {
+  color: var(--accent-color, #6366f1);
+}
+
+/* Microphone */
+
+.antimate-mic {
+  display: inline-flex !important;
+  visibility: visible !important;
+  opacity: 1;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.antimate-mic.listening {
+  color: #ef4444;
+  animation: antimate-mic-pulse 1s infinite;
+}
+
+@keyframes antimate-mic-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (hover: none) {
+  .antimate-edit-message {
+    opacity: 1;
+  }
+}

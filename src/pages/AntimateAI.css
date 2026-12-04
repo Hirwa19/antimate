@@ -1018,7 +1018,9 @@ canvas {
 }
 
 .antimate-composer:focus-within {
-  box-shadow: 0 0 0 1px var(--accent-soft), 0 8px 28px rgba(0, 0, 0, 0.10);
+  outline: none !important;
+  border-color: var(--border-soft) !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.10) !important;
 }
 
 .antimate-composer textarea {
@@ -2050,5 +2052,12 @@ body,
 .chat-input textarea:focus,
 .chat-input textarea:focus-visible {
   outline: none !important;
+  box-shadow: none !important;
+}
+.antimate-composer textarea,
+.antimate-composer textarea:focus,
+.antimate-composer textarea:focus-visible {
+  outline: none !important;
+  border: none !important;
   box-shadow: none !important;
 }

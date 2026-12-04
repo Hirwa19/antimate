@@ -1,8 +1,9 @@
+
 /* =========================================================
-   ANTIMATE AI — v8 CSS
-   - Multi-colour animated ring logo
-   - Hover swaps ring → sidebar icon
-   - All contrast fixes from v7 preserved
+   ANTIMATE AI — RESPONSIVE CSS v9
+   Desktop / Tablet / Mobile
+   Light / Dark theme
+   Preserves existing v8 design and controls
    ========================================================= */
 
 :root {
@@ -11,7 +12,10 @@
   --t: 160ms ease;
 }
 
-/* -------- LIGHT (default) -------- */
+/* =========================================================
+   THEME VARIABLES
+========================================================= */
+
 .antimate-app.light {
   --bg: #f7f8fa;
   --bg-soft: #ffffff;
@@ -33,7 +37,6 @@
   color-scheme: light;
 }
 
-/* -------- DARK (opt-in) -------- */
 .antimate-app.dark {
   --bg: #0b0d11;
   --bg-soft: #131821;
@@ -55,13 +58,28 @@
   color-scheme: dark;
 }
 
-* { box-sizing: border-box; }
+/* =========================================================
+   GLOBAL RESET
+========================================================= */
 
-html, body, #root {
-  height: 100%;
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
   width: 100%;
+  height: 100%;
+  min-height: 0;
   margin: 0;
   padding: 0;
+}
+
+html {
+  overflow: hidden;
 }
 
 body {
@@ -71,33 +89,57 @@ body {
   background: #f7f8fa;
 }
 
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+img,
+svg,
+video,
+canvas {
+  max-width: 100%;
+}
+
 .antimate-app {
   display: flex;
   flex-direction: column;
+  width: 100%;
+  max-width: 100%;
   height: 100vh;
   height: 100dvh;
-  width: 100vw;
-  max-width: 100vw;
+  min-height: 0;
   overflow: hidden;
   font-family: var(--font-sans);
   background: var(--bg);
   color: var(--text);
   transition: background var(--t), color var(--t);
+  position: relative;
 }
 
 /* =========================================================
    TOPBAR
-   ========================================================= */
+========================================================= */
+
 .antimate-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 14px;
-  background: var(--bg-top);
-  flex-shrink: 0;
-  z-index: 20;
+  width: 100%;
+  min-width: 0;
   min-height: 52px;
+  padding: 10px 14px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 50;
+  background: var(--bg-top);
   border-bottom: 1px solid var(--border-soft);
 }
 
@@ -107,10 +149,11 @@ body {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  flex-shrink: 0;
 }
 
 .antimate-topbar-center {
-  flex: 1;
+  flex: 1 1 auto;
   display: flex;
   justify-content: center;
   min-width: 0;
@@ -118,12 +161,14 @@ body {
 }
 
 /* =========================================================
-   LOGO — animated multi-colour ring + hover sidebar icon
-   ========================================================= */
+   LOGO
+========================================================= */
+
 .antimate-logo-wrap {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   padding: 2px 4px;
 }
 
@@ -131,6 +176,7 @@ body {
   position: relative;
   width: 38px;
   height: 38px;
+  flex: 0 0 38px;
   display: grid;
   place-items: center;
   border-radius: 10px;
@@ -138,9 +184,10 @@ body {
   transition: background var(--t);
 }
 
-.antimate-logo:hover { background: var(--bg-hover); }
+.antimate-logo:hover {
+  background: var(--bg-hover);
+}
 
-/* Ring (idle) */
 .antimate-logo-ring {
   display: block;
   transition: opacity var(--t), transform var(--t);
@@ -152,15 +199,16 @@ body {
   pointer-events: none;
 }
 
-/* Animated segments */
 .antimate-ring-seg-1 {
   transform-origin: 20px 20px;
   animation: antimate-spin 2.8s linear infinite;
 }
+
 .antimate-ring-seg-2 {
   transform-origin: 20px 20px;
   animation: antimate-spin 3.6s linear infinite reverse;
 }
+
 .antimate-ring-seg-3 {
   transform-origin: 20px 20px;
   animation: antimate-spin 5.2s linear infinite;
@@ -168,10 +216,9 @@ body {
 
 @keyframes antimate-spin {
   from { transform: rotate(0deg); }
-  to   { transform: rotate(360deg); }
+  to { transform: rotate(360deg); }
 }
 
-/* Sidebar icon (hover) */
 .antimate-logo-menu {
   position: absolute;
   inset: 0;
@@ -194,7 +241,9 @@ body {
   pointer-events: auto;
 }
 
-.antimate-logo-menu:hover { background: var(--bg-active); }
+.antimate-logo-menu:hover {
+  background: var(--bg-active);
+}
 
 .antimate-logo-menu:focus-visible {
   outline: 2px solid var(--accent);
@@ -210,13 +259,14 @@ body {
 }
 
 .antimate-convo-name {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--muted);
+  min-width: 0;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .antimate-share {
@@ -225,43 +275,59 @@ body {
   gap: 6px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   font-size: 12px;
   font-weight: 600;
   color: var(--text);
+  flex-shrink: 0;
 }
 
 /* =========================================================
    BODY
-   ========================================================= */
+========================================================= */
+
 .antimate-body {
-  flex: 1;
+  flex: 1 1 auto;
   display: flex;
   min-height: 0;
   min-width: 0;
+  width: 100%;
   position: relative;
+  overflow: hidden;
 }
 
 /* =========================================================
    SIDEBAR
-   ========================================================= */
+========================================================= */
+
 .antimate-sidebar {
   display: flex;
   flex-direction: column;
+  flex: 0 0 auto;
+  min-height: 0;
   background: var(--bg-soft);
   border-right: 1px solid var(--border-soft);
-  transition: width var(--t), opacity var(--t);
-  flex-shrink: 0;
+  transition: width var(--t), opacity var(--t), transform var(--t);
   overflow: hidden;
 }
 
-.antimate-sidebar.open { width: 264px; opacity: 1; }
-.antimate-sidebar.closed { width: 0; opacity: 0; pointer-events: none; }
+.antimate-sidebar.open {
+  width: 264px;
+  opacity: 1;
+}
+
+.antimate-sidebar.closed {
+  width: 0;
+  opacity: 0;
+  pointer-events: none;
+}
 
 .antimate-ghost-btn {
   display: inline-grid;
   place-items: center;
   width: 32px;
   height: 32px;
+  flex: 0 0 32px;
   border: none;
   background: transparent;
   color: var(--muted);
@@ -270,11 +336,15 @@ body {
   transition: background var(--t), color var(--t);
 }
 
-.antimate-ghost-btn:hover { background: var(--bg-hover); color: var(--text); }
+.antimate-ghost-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
 
 .antimate-new-chat {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
   margin: 12px 12px 10px;
   padding: 9px 12px;
@@ -286,19 +356,32 @@ body {
   font-weight: 600;
   cursor: pointer;
   transition: background var(--t), color var(--t);
+  flex-shrink: 0;
 }
 
-.antimate-new-chat:hover:not(:disabled) { background: var(--bg-active); color: var(--text); }
-.antimate-new-chat:disabled { opacity: 0.5; cursor: not-allowed; }
+.antimate-new-chat:hover:not(:disabled) {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.antimate-new-chat:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 
 .antimate-convo-list {
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 0 8px 8px;
   scrollbar-width: thin;
 }
 
-.antimate-convo-list::-webkit-scrollbar { width: 5px; }
+.antimate-convo-list::-webkit-scrollbar {
+  width: 5px;
+}
+
 .antimate-convo-list::-webkit-scrollbar-thumb {
   background: var(--faint);
   border-radius: 3px;
@@ -315,15 +398,21 @@ body {
   position: relative;
   display: flex;
   align-items: center;
+  min-width: 0;
   border-radius: 8px;
   transition: background var(--t);
 }
 
-.antimate-convo-row:hover { background: var(--bg-hover); }
-.antimate-convo-row.active { background: var(--bg-active); }
+.antimate-convo-row:hover {
+  background: var(--bg-hover);
+}
+
+.antimate-convo-row.active {
+  background: var(--bg-active);
+}
 
 .antimate-convo-item {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -338,7 +427,10 @@ body {
   border-radius: 8px;
 }
 
-.antimate-convo-item:disabled { opacity: 0.6; cursor: not-allowed; }
+.antimate-convo-item:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
 
 .antimate-convo-title {
   flex: 1;
@@ -349,13 +441,20 @@ body {
   color: var(--text);
 }
 
-.antimate-pin { color: var(--accent); font-size: 9px; flex-shrink: 0; }
+.antimate-pin {
+  color: var(--accent);
+  font-size: 9px;
+  flex-shrink: 0;
+}
 
-.antimate-convo-menu-wrap { position: relative; }
+.antimate-convo-menu-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
 
 .antimate-convo-menu-btn {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   margin-right: 4px;
   display: grid;
   place-items: center;
@@ -369,17 +468,25 @@ body {
 }
 
 .antimate-convo-row:hover .antimate-convo-menu-btn,
-.antimate-convo-menu-btn[aria-expanded="true"] { opacity: 1; }
-.antimate-convo-menu-btn:hover { background: var(--bg-soft); color: var(--text); }
+.antimate-convo-menu-btn[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.antimate-convo-menu-btn:hover {
+  background: var(--bg-soft);
+  color: var(--text);
+}
 
 .antimate-convo-menu {
   position: absolute;
   right: 0;
   top: calc(100% + 4px);
-  z-index: 30;
+  z-index: 100;
   min-width: 160px;
+  max-width: calc(100vw - 24px);
   padding: 6px;
   background: var(--bg-soft);
+  color: var(--text);
   border: 1px solid var(--border);
   border-radius: 10px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
@@ -402,18 +509,25 @@ body {
   cursor: pointer;
 }
 
-.antimate-convo-menu button:hover { background: var(--bg-hover); }
-.antimate-convo-menu button.danger { color: var(--danger); }
+.antimate-convo-menu button:hover {
+  background: var(--bg-hover);
+}
+
+.antimate-convo-menu button.danger {
+  color: var(--danger);
+}
 
 .antimate-rename {
   display: flex;
   gap: 4px;
   padding: 4px;
   width: 100%;
+  min-width: 0;
 }
 
 .antimate-rename input {
   flex: 1;
+  min-width: 0;
   padding: 6px 8px;
   border: none;
   border-radius: 6px;
@@ -426,6 +540,7 @@ body {
 
 .antimate-rename button {
   width: 26px;
+  flex: 0 0 26px;
   border: none;
   border-radius: 6px;
   background: var(--accent);
@@ -439,6 +554,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
+  min-width: 0;
   padding: 10px 12px;
   border-top: 1px solid var(--border-soft);
 }
@@ -455,6 +572,7 @@ body {
 .antimate-user-avatar {
   width: 26px;
   height: 26px;
+  flex: 0 0 26px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -462,7 +580,6 @@ body {
   color: var(--accent-strong);
   font-weight: 700;
   font-size: 11.5px;
-  flex-shrink: 0;
 }
 
 .antimate-user-label {
@@ -473,25 +590,43 @@ body {
 }
 
 /* =========================================================
-   MAIN
-   ========================================================= */
+   SIDEBAR OVERLAY
+========================================================= */
+
+.antimate-sidebar-overlay {
+  display: none;
+}
+
+/* =========================================================
+   MAIN CONTENT
+========================================================= */
+
 .antimate-main {
   position: relative;
-  flex: 1;
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  width: 0;
+  overflow: hidden;
 }
 
 .antimate-scroll {
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: thin;
+  overscroll-behavior-y: contain;
 }
 
-.antimate-scroll::-webkit-scrollbar { width: 7px; }
+.antimate-scroll::-webkit-scrollbar {
+  width: 7px;
+}
+
 .antimate-scroll::-webkit-scrollbar-thumb {
   background: var(--faint);
   border-radius: 4px;
@@ -499,9 +634,11 @@ body {
 
 /* =========================================================
    WELCOME
-   ========================================================= */
+========================================================= */
+
 .antimate-welcome {
   min-height: 100%;
+  width: 100%;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -516,6 +653,7 @@ body {
   letter-spacing: -0.02em;
   margin: 0 0 10px;
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .antimate-welcome-sub {
@@ -527,35 +665,54 @@ body {
 }
 
 /* =========================================================
-   STREAM
-   ========================================================= */
+   CHAT STREAM
+========================================================= */
+
 .antimate-stream {
+  width: 100%;
   max-width: 760px;
+  min-width: 0;
   margin: 0 auto;
   padding: 28px 22px 40px;
   display: flex;
   flex-direction: column;
   gap: 26px;
-  width: 100%;
 }
 
-.antimate-turn { animation: fadeIn 220ms ease both; }
+.antimate-turn {
+  min-width: 0;
+  max-width: 100%;
+  animation: fadeIn 220ms ease both;
+}
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(3px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-.antimate-turn.user { display: flex; justify-content: flex-end; }
+.antimate-turn.user {
+  display: flex;
+  justify-content: flex-end;
+}
 
 .antimate-user-row {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 6px;
+  min-width: 0;
   max-width: 92%;
 }
 
 .antimate-user-text {
+  min-width: 0;
+  max-width: 100%;
   margin: 0;
   padding: 10px 15px;
   border-radius: 18px;
@@ -564,13 +721,21 @@ body {
   font-size: 14.5px;
   line-height: 1.55;
   white-space: pre-wrap;
-  word-wrap: break-word;
   overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
-.antimate-answer { display: flex; flex-direction: column; gap: 8px; }
+.antimate-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+}
 
-/* THINKING STATUS — LEFT ALIGNED */
+/* =========================================================
+   THINKING STATUS
+========================================================= */
 
 .antimate-answer-meta {
   display: flex;
@@ -578,6 +743,7 @@ body {
   align-items: center;
   min-height: 16px;
   width: 100%;
+  min-width: 0;
   text-align: left;
 }
 
@@ -586,44 +752,57 @@ body {
   align-items: center;
   justify-content: flex-start;
   gap: 6px;
-  text-align: left;
-}
-
-.antimate-answer-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  min-width: 0;
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--muted);
 }
 
-.antimate-elapsed { color: var(--faint); font-variant-numeric: tabular-nums; }
+.antimate-elapsed {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
 
 .antimate-dot {
   width: 6px;
   height: 6px;
+  flex: 0 0 6px;
   border-radius: 50%;
   background: var(--accent);
   animation: pulse 1.2s ease-in-out infinite;
 }
 
 @keyframes pulse {
-  0%, 100% { opacity: 0.35; transform: scale(0.9); }
-  50% { opacity: 1; transform: scale(1.05); }
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
 }
 
+/* =========================================================
+   ASSISTANT TEXT
+========================================================= */
+
 .antimate-assistant-text {
+  min-width: 0;
+  max-width: 100%;
   font-size: 15px;
   line-height: 1.7;
   color: var(--text);
   white-space: pre-wrap;
-  word-wrap: break-word;
   overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
-.antimate-text-segment { white-space: pre-wrap; }
+.antimate-text-segment {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 .antimate-caret {
   display: inline-block;
@@ -635,34 +814,45 @@ body {
   animation: blink 1s steps(1) infinite;
 }
 
-@keyframes blink { 50% { opacity: 0; } }
+@keyframes blink {
+  50% { opacity: 0; }
+}
 
 /* =========================================================
-   ANSWER FOOTER — reasoning left, actions right
-   ========================================================= */
+   ANSWER FOOTER
+========================================================= */
+
 .antimate-answer-footer {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
   margin-top: 2px;
-  min-height: 26px;
   direction: ltr;
 }
 
 .antimate-tool-left {
-  flex: 1;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
   min-width: 0;
-  text-align: left;
   margin-right: auto;
+  text-align: left;
   align-self: flex-start;
 }
 
 .antimate-tool-text {
+  min-width: 0;
+  max-width: 100%;
   font-size: 11.5px;
   color: var(--muted);
   text-align: left;
-  max-width: 100%;
 }
 
 .antimate-tool-text summary {
@@ -674,12 +864,25 @@ body {
   transition: color var(--t);
 }
 
-.antimate-tool-text summary::-webkit-details-marker { display: none; }
-.antimate-tool-text summary:hover { color: var(--text); }
-.antimate-tool-text summary::after { content: " ▸"; font-size: 9px; }
-.antimate-tool-text[open] summary::after { content: " ▾"; }
+.antimate-tool-text summary::-webkit-details-marker {
+  display: none;
+}
+
+.antimate-tool-text summary:hover {
+  color: var(--text);
+}
+
+.antimate-tool-text summary::after {
+  content: " ▸";
+  font-size: 9px;
+}
+
+.antimate-tool-text[open] summary::after {
+  content: " ▾";
+}
 
 .antimate-tool-text pre {
+  max-width: 100%;
   margin: 6px 0 0;
   padding: 8px 10px;
   background: var(--bg-soft);
@@ -692,6 +895,7 @@ body {
   overflow-x: auto;
   max-height: 200px;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   word-break: break-word;
   direction: ltr;
   color: var(--text);
@@ -706,28 +910,71 @@ body {
 
 .antimate-answer-actions {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
+  justify-content: flex-end;
   gap: 2px;
-  flex-shrink: 0;
   margin-left: auto;
 }
 
-.antimate-answer-actions .antimate-ghost-btn { width: 28px; height: 28px; }
-.antimate-ghost-btn.liked { color: var(--accent-strong); }
+.antimate-answer-actions .antimate-ghost-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+
+.antimate-answer-actions .speaking {
+  color: var(--accent);
+}
+
+.antimate-ghost-btn.liked {
+  color: var(--accent-strong);
+}
+
+/* =========================================================
+   USER MESSAGE EDIT
+========================================================= */
+
+.antimate-edit-message {
+  display: inline-grid;
+  flex: 0 0 28px;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  opacity: 0;
+  transition: opacity var(--t), background var(--t);
+}
+
+.antimate-turn.user:hover .antimate-edit-message,
+.antimate-edit-message:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .antimate-edit-message {
+    opacity: 1;
+  }
+}
 
 /* =========================================================
    COMPOSER
-   ========================================================= */
+========================================================= */
+
 .antimate-composer-wrap {
-  padding: 8px 20px 18px;
+  width: 100%;
+  min-width: 0;
   flex-shrink: 0;
+  padding: 8px 20px 18px;
   padding-bottom: max(18px, env(safe-area-inset-bottom));
 }
 
 .antimate-composer,
 .antimate-error,
 .antimate-hint {
+  width: 100%;
   max-width: 760px;
+  min-width: 0;
   margin-left: auto;
   margin-right: auto;
 }
@@ -749,6 +996,7 @@ body {
 .antimate-error button {
   display: grid;
   place-items: center;
+  flex-shrink: 0;
   border: none;
   background: transparent;
   color: inherit;
@@ -774,7 +1022,9 @@ body {
 }
 
 .antimate-composer textarea {
+  display: block;
   width: 100%;
+  min-width: 0;
   border: none;
   outline: none;
   resize: none;
@@ -805,11 +1055,13 @@ body {
   gap: 8px;
   flex-wrap: nowrap;
   min-width: 0;
+  width: 100%;
 }
 
 .antimate-chip {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   padding: 6px 10px;
   border: none;
@@ -824,10 +1076,24 @@ body {
   flex-shrink: 0;
 }
 
-.antimate-chip:hover:not(:disabled) { background: var(--bg-active); color: var(--text); }
-.antimate-chip.on { background: var(--accent-soft); color: var(--accent-strong); }
-.antimate-chip:disabled { opacity: 0.55; cursor: not-allowed; }
-.antimate-app.dark .antimate-chip.on { color: var(--accent); }
+.antimate-chip:hover:not(:disabled) {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.antimate-chip.on {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.antimate-chip:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.antimate-app.dark .antimate-chip.on {
+  color: var(--accent);
+}
 
 .antimate-mic {
   position: relative;
@@ -835,322 +1101,6 @@ body {
   height: 30px;
   flex-shrink: 0;
 }
-
-.antimate-mic.listening {
-  color: var(--danger);
-  background: rgba(239, 91, 104, 0.14);
-}
-
-.antimate-mic.listening::after {
-  content: "";
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--danger);
-  animation: pulse 1.2s ease-in-out infinite;
-}
-
-.antimate-composer-meta {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.antimate-select {
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-  outline: none;
-  padding: 2px 0;
-  max-width: 100%;
-}
-
-.antimate-select option { color: var(--text); background: var(--bg-soft); }
-.antimate-select:disabled { opacity: 0.55; cursor: not-allowed; }
-
-.antimate-inline-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  color: var(--muted);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 200px;
-}
-
-.antimate-send {
-  width: 34px;
-  height: 34px;
-  display: grid;
-  place-items: center;
-  border: none;
-  border-radius: 10px;
-  background: var(--accent);
-  color: #ffffff;
-  cursor: pointer;
-  transition: opacity var(--t), transform var(--t);
-  flex-shrink: 0;
-}
-
-.antimate-send:hover:not(:disabled) { opacity: 0.92; transform: translateY(-1px); }
-.antimate-send:disabled { opacity: 0.35; cursor: not-allowed; }
-.antimate-send.antimate-stop { background: var(--danger); color: #ffffff; }
-
-.antimate-hint {
-  text-align: center;
-  font-size: 11px;
-  color: var(--muted);
-  margin-top: 8px;
-  line-height: 1.4;
-}
-
-/* =========================================================
-   LIGHTBOX
-   ========================================================= */
-.antimate-image-lightbox {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 30px;
-  background: rgba(0, 0, 0, 0.9);
-  cursor: zoom-out;
-}
-
-.antimate-image-lightbox img {
-  display: block;
-  max-width: 92vw;
-  max-height: 88vh;
-  width: auto;
-  height: auto;
-  object-fit: contain;
-  border-radius: 12px;
-  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.5);
-  cursor: default;
-}
-
-.antimate-image-lightbox-close {
-  position: absolute;
-  top: 20px;
-  right: 24px;
-  width: 42px;
-  height: 42px;
-  border: 0;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.18);
-  color: #ffffff;
-  font-size: 26px;
-  line-height: 1;
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-}
-
-/* =========================================================
-   LTR GUARANTEES
-   ========================================================= */
-.antimate-app,
-.antimate-app * {
-  direction: ltr;
-  unicode-bidi: normal;
-}
-
-.antimate-assistant-text,
-.antimate-text-segment,
-.antimate-user-text,
-.antimate-convo-title,
-.antimate-welcome-title,
-.antimate-welcome-sub,
-.antimate-tool-text,
-.antimate-tool-text pre,
-.antimate-composer textarea {
-  direction: ltr;
-  text-align: left;
-  unicode-bidi: plaintext;
-}
-
-/* =========================================================
-   RESPONSIVE
-   ========================================================= */
-@media (max-width: 820px) {
-  .antimate-sidebar.open {
-    position: fixed;
-    top: 52px;
-    left: 0;
-    bottom: 0;
-    z-index: 40;
-    width: min(264px, 82vw);
-    box-shadow: 0 0 40px rgba(0, 0, 0, 0.4);
-  }
-  .antimate-stream { padding: 22px 16px 30px; }
-  .antimate-composer-wrap {
-    padding: 6px 12px 14px;
-    padding-bottom: max(14px, env(safe-area-inset-bottom));
-  }
-  .antimate-user-row { max-width: 92%; }
-  .antimate-inline-status { display: none; }
-  .antimate-logo-text { display: none; }
-  .antimate-share span { display: none; }
-  .antimate-share { width: 32px; padding: 0; }
-}
-
-@media (max-width: 600px) {
-  .antimate-image-lightbox { padding: 12px; }
-  .antimate-image-lightbox-close {
-    top: 12px;
-    right: 12px;
-    width: 36px;
-    height: 36px;
-    font-size: 22px;
-  }
-}
-
-@media (max-width: 480px) {
-  .antimate-topbar { padding: 8px 10px; }
-  .antimate-welcome-title { font-size: 24px; }
-  .antimate-stream { gap: 22px; padding: 18px 12px 24px; }
-  .antimate-assistant-text { font-size: 14.5px; }
-  .antimate-user-text { font-size: 14px; padding: 9px 13px; }
-  .antimate-composer { border-radius: 16px; padding: 8px 12px 6px; }
-  .antimate-composer-meta { gap: 8px; }
-  .antimate-answer-actions .antimate-ghost-btn { width: 26px; height: 26px; }
-}
-
-@media (max-width: 360px) {
-  .antimate-topbar { padding: 6px 8px; gap: 4px; }
-  .antimate-topbar-left,
-  .antimate-topbar-right { gap: 4px; }
-  .antimate-ghost-btn { width: 30px; height: 30px; }
-  .antimate-logo { width: 32px; height: 32px; }
-  .antimate-stream { padding: 14px 10px 20px; gap: 18px; }
-  .antimate-composer-wrap { padding: 4px 8px 12px; }
-  .antimate-composer { padding: 6px 10px 4px; border-radius: 14px; }
-  .antimate-send { width: 30px; height: 30px; }
-  .antimate-mic { width: 28px; height: 28px; }
-  .antimate-answer-actions .antimate-ghost-btn { width: 24px; height: 24px; }
-  .antimate-welcome-title { font-size: 22px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.001ms !important;
-    transition-duration: 0.001ms !important;
-  }
-  .antimate-ring-seg-1,
-  .antimate-ring-seg-2,
-  .antimate-ring-seg-3 { animation: none; }
-  .antimate-caret { animation: none; }
-}
-
-
-/* =========================================================
-   ANTIMATE AI — MESSAGE CONTROLS
-   Consolidated CSS overrides
-========================================================= */
-
-/* ANSWER FOOTER: LEFT INFORMATION, RIGHT ACTIONS */
-
-.antimate-answer-footer {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  min-width: 0;
-  min-height: 28px;
-  margin-top: 2px;
-  direction: ltr;
-}
-
-.antimate-tool-left {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: flex-start;
-  justify-content: flex-start;
-  flex-wrap: wrap;
-  gap: 12px;
-  min-width: 0;
-  margin-right: auto;
-  text-align: left;
-}
-
-.antimate-tool-left .antimate-tool-text {
-  max-width: 100%;
-  margin: 0;
-  text-align: left;
-}
-
-.antimate-answer-actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 2px;
-  margin-left: auto;
-}
-
-.antimate-answer-actions .antimate-ghost-btn {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-}
-
-.antimate-answer-actions .speaking {
-  color: var(--accent);
-}
-
-.antimate-ghost-btn.liked {
-  color: var(--accent-strong);
-}
-
-/* USER QUESTION EDIT */
-
-.antimate-user-row {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  max-width: 92%;
-}
-
-.antimate-edit-message {
-  display: inline-grid;
-  flex: 0 0 28px;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  opacity: 0;
-  transition: opacity var(--t), background var(--t);
-}
-
-.antimate-turn.user:hover .antimate-edit-message,
-.antimate-edit-message:focus-visible {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .antimate-edit-message {
-    opacity: 1;
-  }
-}
-
-/* MICROPHONE */
 
 .antimate-composer-row .antimate-mic {
   display: inline-grid;
@@ -1188,51 +1138,94 @@ body {
 }
 
 @keyframes antimate-mic-pulse {
-  50% {
-    opacity: 0.45;
-  }
+  50% { opacity: 0.45; }
 }
 
-/* RESPONSIVE */
-
-@media (max-width: 600px) {
-  .antimate-answer-footer {
-    align-items: flex-start;
-    gap: 8px;
-  }
-
-  .antimate-tool-left {
-    gap: 8px;
-  }
-
-  .antimate-answer-actions {
-    gap: 2px;
-  }
+.antimate-composer-meta {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-width: 0;
+  overflow: hidden;
 }
 
-@media (max-width: 480px) {
-  .antimate-answer-actions .antimate-ghost-btn {
-    width: 26px;
-    height: 26px;
-  }
+.antimate-select {
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+  padding: 2px 0;
+  max-width: 100%;
 }
 
-@media (max-width: 360px) {
-  .antimate-composer-row .antimate-mic {
-    flex-basis: 28px;
-    width: 28px;
-    height: 28px;
-    min-width: 28px;
-  }
+.antimate-select option {
+  color: var(--text);
+  background: var(--bg-soft);
+}
 
-  .antimate-answer-actions .antimate-ghost-btn {
-    width: 24px;
-    height: 24px;
-  }
+.antimate-select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.antimate-inline-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 200px;
+}
+
+.antimate-send {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #ffffff;
+  cursor: pointer;
+  transition: opacity var(--t), transform var(--t);
+}
+
+.antimate-send:hover:not(:disabled) {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+.antimate-send:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.antimate-send.antimate-stop {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.antimate-hint {
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 8px;
+  line-height: 1.4;
 }
 
 /* =========================================================
-   USER PROFILE OPTIONS MENU
+   PROFILE MENU
 ========================================================= */
 
 .antimate-user-profile-row {
@@ -1259,15 +1252,15 @@ body {
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--antimate-muted, #888);
+  color: var(--muted);
   cursor: pointer;
-  transition: background 0.18s ease, color 0.18s ease;
+  transition: background var(--t), color var(--t);
 }
 
 .antimate-profile-more:hover,
 .antimate-profile-more.active {
-  background: var(--antimate-hover, rgba(128, 128, 128, 0.13));
-  color: var(--antimate-text, currentColor);
+  background: var(--bg-hover);
+  color: var(--text);
 }
 
 .antimate-profile-more svg {
@@ -1281,13 +1274,15 @@ body {
   bottom: calc(100% + 9px);
   right: 0;
   width: 205px;
+  max-width: calc(100vw - 24px);
   padding: 6px;
-  border: 1px solid var(--antimate-border, rgba(128, 128, 128, 0.2));
+  border: 1px solid var(--border);
   border-radius: 11px;
-  background: var(--antimate-menu-bg, var(--antimate-sidebar-bg, #fff));
-  color: var(--antimate-text, #222);
+  background: var(--bg-soft);
+  color: var(--text);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
   animation: antimate-profile-menu-in 0.14s ease-out;
+  transition: background var(--t), color var(--t), border-color var(--t);
 }
 
 .antimate-profile-menu button {
@@ -1300,7 +1295,7 @@ body {
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: inherit;
+  color: var(--text);
   text-align: left;
   font: inherit;
   font-size: 13px;
@@ -1308,11 +1303,12 @@ body {
 }
 
 .antimate-profile-menu button:hover:not(:disabled) {
-  background: var(--antimate-hover, rgba(128, 128, 128, 0.12));
+  background: var(--bg-hover);
 }
 
 .antimate-profile-menu button:disabled {
-  opacity: 0.55;
+  color: var(--faint);
+  opacity: 0.65;
   cursor: not-allowed;
 }
 
@@ -1323,17 +1319,17 @@ body {
 .antimate-menu-soon {
   margin-left: auto;
   font-size: 10px;
-  opacity: 0.55;
+  color: var(--faint);
 }
 
 .antimate-profile-menu-divider {
   height: 1px;
   margin: 5px 3px;
-  background: var(--antimate-border, rgba(128, 128, 128, 0.2));
+  background: var(--border);
 }
 
 .antimate-profile-menu .antimate-profile-signout {
-  color: #dc4444;
+  color: var(--danger);
 }
 
 .antimate-profile-menu .antimate-profile-signout:hover {
@@ -1345,71 +1341,612 @@ body {
     opacity: 0;
     transform: translateY(5px);
   }
-
   to {
     opacity: 1;
     transform: translateY(0);
   }
 }
 
-/* =========================================
-   PROFILE THREE-DOT MENU — THEME FIX
-========================================= */
+/* =========================================================
+   LIGHTBOX
+========================================================= */
 
-.antimate-profile-menu {
-  background: var(--antimate-surface, #ffffff);
-  color: var(--antimate-text, #202123);
-  border: 1px solid var(--antimate-border, #e5e7eb);
-  transition:
-    background-color 0.2s ease,
-    color 0.2s ease,
-    border-color 0.2s ease;
+.antimate-image-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 30px;
+  background: rgba(0, 0, 0, 0.9);
+  cursor: zoom-out;
 }
 
-.antimate-profile-menu.light {
-  background: #ffffff;
-  color: #202123;
-  border-color: #e5e7eb;
+.antimate-image-lightbox img {
+  display: block;
+  max-width: 92vw;
+  max-height: 88vh;
+  max-height: 88dvh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 12px;
+  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.5);
+  cursor: default;
 }
 
-.antimate-profile-menu.dark {
-  background: #242424;
-  color: #f3f4f6;
-  border-color: #414141;
+.antimate-image-lightbox-close {
+  position: absolute;
+  top: max(20px, env(safe-area-inset-top));
+  right: max(24px, env(safe-area-inset-right));
+  width: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
 }
 
-.antimate-profile-menu button {
-  color: inherit;
+/* =========================================================
+   LTR GUARANTEES
+========================================================= */
+
+.antimate-app,
+.antimate-app * {
+  direction: ltr;
+  unicode-bidi: normal;
 }
 
-.antimate-profile-menu.dark button {
-  color: #f3f4f6;
+.antimate-assistant-text,
+.antimate-text-segment,
+.antimate-user-text,
+.antimate-convo-title,
+.antimate-welcome-title,
+.antimate-welcome-sub,
+.antimate-tool-text,
+.antimate-tool-text pre,
+.antimate-composer textarea {
+  direction: ltr;
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 
-.antimate-profile-menu.light button {
-  color: #202123;
+/* =========================================================
+   TABLET — MAX 820px
+========================================================= */
+
+@media (max-width: 820px) {
+  .antimate-sidebar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 70;
+    height: 100%;
+    width: min(280px, 82vw);
+    max-width: 82vw;
+    box-shadow: 8px 0 35px rgba(0, 0, 0, 0.18);
+    transition: transform 200ms ease, opacity 200ms ease;
+  }
+
+  .antimate-sidebar.open {
+    width: min(280px, 82vw);
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+
+  .antimate-sidebar.closed {
+    width: min(280px, 82vw);
+    opacity: 0;
+    transform: translateX(-102%);
+    pointer-events: none;
+  }
+
+  .antimate-sidebar-overlay {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 60;
+    background: rgba(0, 0, 0, 0.42);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 200ms ease, visibility 200ms ease;
+  }
+
+  .antimate-sidebar.open ~ .antimate-sidebar-overlay {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  .antimate-stream {
+    padding: 22px 18px 30px;
+  }
+
+  .antimate-composer-wrap {
+    padding: 8px 14px 14px;
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+  }
+
+  .antimate-user-row {
+    max-width: 94%;
+  }
+
+  .antimate-inline-status {
+    display: none;
+  }
+
+  .antimate-logo-text {
+    display: none;
+  }
+
+  .antimate-share span {
+    display: none;
+  }
+
+  .antimate-share {
+    width: 34px;
+    padding: 0;
+  }
 }
 
-.antimate-profile-menu.dark button:hover:not(:disabled) {
-  background: #363636;
+/* =========================================================
+   MOBILE — MAX 600px
+========================================================= */
+
+@media (max-width: 600px) {
+  .antimate-app {
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .antimate-topbar {
+    min-height: 48px;
+    padding: 7px 10px;
+    gap: 5px;
+  }
+
+  .antimate-topbar-left,
+  .antimate-topbar-right {
+    gap: 4px;
+  }
+
+  .antimate-topbar-center {
+    flex: 1 1 auto;
+  }
+
+  .antimate-logo {
+    width: 34px;
+    height: 34px;
+    flex-basis: 34px;
+  }
+
+  .antimate-convo-name {
+    font-size: 11.5px;
+  }
+
+  .antimate-ghost-btn {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+  }
+
+  .antimate-body {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .antimate-main {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .antimate-scroll {
+    overscroll-behavior: contain;
+  }
+
+  .antimate-welcome {
+    padding: 28px 18px;
+  }
+
+  .antimate-stream {
+    max-width: 100%;
+    padding: 20px 15px 26px;
+    gap: 22px;
+  }
+
+  .antimate-user-row {
+    max-width: 96%;
+  }
+
+  .antimate-assistant-text {
+    font-size: 14.5px;
+    line-height: 1.65;
+  }
+
+  .antimate-user-text {
+    font-size: 14px;
+    padding: 9px 13px;
+  }
+
+  .antimate-answer-footer {
+    gap: 8px;
+  }
+
+  .antimate-tool-left {
+    gap: 8px;
+  }
+
+  .antimate-answer-actions {
+    gap: 2px;
+  }
+
+  .antimate-composer-wrap {
+    padding: 6px 12px 12px;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+
+  .antimate-composer {
+    border-radius: 16px;
+    padding: 8px 12px 6px;
+  }
+
+  .antimate-composer textarea {
+    font-size: 16px;
+    max-height: 150px;
+  }
+
+  .antimate-composer-row {
+    gap: 6px;
+  }
+
+  .antimate-composer-meta {
+    gap: 7px;
+  }
+
+  .antimate-chip {
+    padding: 6px 8px;
+    font-size: 10.5px;
+  }
+
+  .antimate-inline-status {
+    display: none;
+  }
+
+  .antimate-send {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+  }
+
+  .antimate-mic,
+  .antimate-composer-row .antimate-mic {
+    width: 30px;
+    height: 30px;
+    flex-basis: 30px;
+    min-width: 30px;
+  }
+
+  .antimate-hint {
+    font-size: 10px;
+    margin-top: 6px;
+  }
+
+  .antimate-image-lightbox {
+    padding: 12px;
+  }
+
+  .antimate-image-lightbox img {
+    max-width: 96vw;
+    max-height: 82vh;
+    max-height: 82dvh;
+  }
+
+  .antimate-image-lightbox-close {
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    width: 36px;
+    height: 36px;
+    font-size: 22px;
+  }
 }
 
-.antimate-profile-menu.light button:hover:not(:disabled) {
-  background: #f2f2f2;
+/* =========================================================
+   SMALL MOBILE — MAX 480px
+========================================================= */
+
+@media (max-width: 480px) {
+  .antimate-topbar {
+    padding: 6px 8px;
+    min-height: 46px;
+  }
+
+  .antimate-topbar-left,
+  .antimate-topbar-right {
+    gap: 3px;
+  }
+
+  .antimate-logo-wrap {
+    gap: 4px;
+    padding: 2px;
+  }
+
+  .antimate-logo {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+  }
+
+  .antimate-convo-name {
+    font-size: 11px;
+  }
+
+  .antimate-share {
+    width: 30px;
+    height: 30px;
+  }
+
+  .antimate-welcome {
+    padding: 24px 14px;
+  }
+
+  .antimate-welcome-title {
+    font-size: clamp(22px, 7vw, 28px);
+  }
+
+  .antimate-welcome-sub {
+    font-size: 13px;
+  }
+
+  .antimate-stream {
+    gap: 20px;
+    padding: 18px 12px 22px;
+  }
+
+  .antimate-assistant-text {
+    font-size: 14px;
+  }
+
+  .antimate-user-row {
+    max-width: 98%;
+  }
+
+  .antimate-user-text {
+    font-size: 13.5px;
+    padding: 9px 12px;
+    border-radius: 16px;
+  }
+
+  .antimate-answer-actions .antimate-ghost-btn {
+    width: 26px;
+    height: 26px;
+    flex-basis: 26px;
+  }
+
+  .antimate-answer-footer {
+    flex-wrap: wrap;
+  }
+
+  .antimate-tool-left {
+    flex: 1 1 100%;
+  }
+
+  .antimate-answer-actions {
+    margin-left: 0;
+  }
+
+  .antimate-composer-wrap {
+    padding: 5px 9px 10px;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  .antimate-composer {
+    border-radius: 15px;
+    padding: 8px 10px 6px;
+  }
+
+  .antimate-composer-row {
+    gap: 5px;
+  }
+
+  .antimate-chip {
+    padding: 6px 7px;
+    font-size: 10px;
+    gap: 4px;
+  }
+
+  .antimate-composer-meta {
+    gap: 5px;
+  }
+
+  .antimate-select {
+    font-size: 10.5px;
+  }
+
+  .antimate-send {
+    width: 30px;
+    height: 30px;
+    flex-basis: 30px;
+  }
+
+  .antimate-composer-row .antimate-mic {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    flex-basis: 28px;
+  }
+
+  .antimate-profile-menu {
+    width: 195px;
+  }
 }
 
-.antimate-profile-menu.dark button:disabled {
-  color: #858585;
+/* =========================================================
+   EXTRA SMALL MOBILE — MAX 360px
+========================================================= */
+
+@media (max-width: 360px) {
+  .antimate-topbar {
+    padding: 5px 6px;
+    gap: 3px;
+  }
+
+  .antimate-topbar-left,
+  .antimate-topbar-right {
+    gap: 2px;
+  }
+
+  .antimate-ghost-btn {
+    width: 29px;
+    height: 29px;
+    flex-basis: 29px;
+  }
+
+  .antimate-logo {
+    width: 29px;
+    height: 29px;
+    flex-basis: 29px;
+  }
+
+  .antimate-convo-name {
+    font-size: 10px;
+  }
+
+  .antimate-stream {
+    padding: 14px 9px 18px;
+    gap: 18px;
+  }
+
+  .antimate-welcome-title {
+    font-size: 22px;
+  }
+
+  .antimate-welcome-sub {
+    font-size: 12px;
+  }
+
+  .antimate-assistant-text {
+    font-size: 13.5px;
+  }
+
+  .antimate-user-text {
+    font-size: 13px;
+    padding: 8px 10px;
+  }
+
+  .antimate-composer-wrap {
+    padding: 4px 7px 9px;
+    padding-bottom: max(9px, env(safe-area-inset-bottom));
+  }
+
+  .antimate-composer {
+    padding: 6px 8px 5px;
+    border-radius: 13px;
+  }
+
+  .antimate-composer-row {
+    gap: 4px;
+  }
+
+  .antimate-chip {
+    padding: 5px 6px;
+    font-size: 9.5px;
+    gap: 3px;
+  }
+
+  .antimate-composer-row .antimate-mic {
+    width: 27px;
+    height: 27px;
+    flex-basis: 27px;
+    min-width: 27px;
+  }
+
+  .antimate-send {
+    width: 29px;
+    height: 29px;
+    flex-basis: 29px;
+  }
+
+  .antimate-select {
+    font-size: 10px;
+  }
+
+  .antimate-answer-actions .antimate-ghost-btn {
+    width: 24px;
+    height: 24px;
+    flex-basis: 24px;
+  }
+
+  .antimate-hint {
+    font-size: 9px;
+  }
 }
 
-.antimate-profile-menu.dark .antimate-profile-menu-divider {
-  background: #414141;
+/* =========================================================
+   LANDSCAPE MOBILE
+========================================================= */
+
+@media (max-width: 820px) and (orientation: landscape) {
+  .antimate-topbar {
+    min-height: 42px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .antimate-logo {
+    width: 30px;
+    height: 30px;
+  }
+
+  .antimate-composer-wrap {
+    padding-top: 4px;
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+
+  .antimate-composer textarea {
+    max-height: 90px;
+  }
+
+  .antimate-welcome {
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
 }
 
-.antimate-profile-menu.dark .antimate-menu-soon {
-  color: #a1a1aa;
+/* =========================================================
+   ACCESSIBILITY / REDUCED MOTION
+========================================================= */
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
-.antimate-profile-menu.dark .antimate-profile-signout {
-  color: #ff7777;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+
+  .antimate-ring-seg-1,
+  .antimate-ring-seg-2,
+  .antimate-ring-seg-3,
+  .antimate-caret {
+    animation: none;
+  }
 }

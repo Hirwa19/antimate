@@ -456,7 +456,7 @@ function AnimatedLogo({ sidebarOpen, onToggleSidebar }) {
       onBlur={() => setHovered(false)}
     >
       <img
-  src="/ai-logo.png"
+  src="/antimate-solution-symbol.png"
   alt="ANTIMATE"
   className="antimate-logo-image"
 />

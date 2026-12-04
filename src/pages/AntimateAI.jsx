@@ -1,27 +1,95 @@
-/* =========================================================
-   src/pages/AntimateAI.jsx
-   v8 — animated multi-colour logo, hover-to-show-sidebar-icon
-   ========================================================= */
+/*
+=========================================================
+src/pages/AntimateAI.jsx
+ANTIMATE AI — API INTEGRATION CORRECTED
+Backend contract: Old AntimateAI.jsx
+=========================================================
+*/
 
 import {
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
+
 import "./AntimateAI.css";
 
-const API_URL =
+/* =========================================================
+   1. API CONFIGURATION
+========================================================= */
+
+const API_URL = (
   import.meta.env.VITE_API_URL ||
-  "https://brooder-backend.onrender.com";
+  "https://brooder-backend.onrender.com"
+).replace(/\/+$/, "");
+
+const CHAT_STREAM_URL = `${API_URL}/api/antimate/chat/stream`;
+const CHAT_STOP_URL = `${API_URL}/api/antimate/chat/stop`;
 
 const THEME_KEY = "antimate.theme";
+const HISTORY_KEY = "antimate.chat.history.v1";
+
+const MAX_MESSAGE_LENGTH = 12000;
+const CHAT_HISTORY_LIMIT = 60;
+
+/* =========================================================
+   2. HELPERS
+========================================================= */
+
+function createId() {
+  return (
+    globalThis.crypto?.randomUUID?.() ||
+    `chat-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  );
+}
+
+function getToken() {
+  try {
+    return localStorage.getItem("token") || "";
+  } catch {
+    return "";
+  }
+}
+
+function getAuthHeaders() {
+  const token = getToken();
+
+  return {
+    "Content-Type": "application/json",
+    Accept: "text/event-stream",
+    ...(token
+      ? { Authorization: `Bearer ${token}` }
+      : {}),
+  };
+}
+
+function getErrorMessage(data, fallback) {
+  return data?.message || data?.error || fallback;
+}
+
+function formatStatus(status) {
+  if (!status) return "";
+
+  if (typeof status === "string") {
+    return status.replace(/[_-]/g, " ");
+  }
+
+  if (typeof status === "object") {
+    return (
+      status.status ||
+      status.message ||
+      status.label ||
+      "Processing"
+    );
+  }
+
+  return String(status);
+}
 
 function readTheme() {
-  if (typeof window === "undefined") return "light";
   try {
-    return window.localStorage.getItem(THEME_KEY) === "dark"
+    return localStorage.getItem(THEME_KEY) === "dark"
       ? "dark"
       : "light";
   } catch {
@@ -29,130 +97,308 @@ function readTheme() {
   }
 }
 
+function readConversations() {
+  try {
+    const stored = localStorage.getItem(HISTORY_KEY);
+    const parsed = stored ? JSON.parse(stored) : [];
+
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 /* =========================================================
-   ICONS
-   ========================================================= */
+   3. IMAGE NORMALIZER
+========================================================= */
+
+function normalizeImages(images) {
+  if (!Array.isArray(images)) return [];
+
+  const seen = new Set();
+
+  return images
+    .map((item) => {
+      if (typeof item === "string") {
+        item = {
+          image: item,
+          title: "Image result",
+          source: item,
+        };
+      }
+
+      if (!item || typeof item !== "object") {
+        return null;
+      }
+
+      const image =
+        item.image ||
+        item.thumbnail ||
+        item.image_url ||
+        item.thumbnail_url ||
+        "";
+
+      if (
+        typeof image !== "string" ||
+        !/^https?:\/\//i.test(image)
+      ) {
+        return null;
+      }
+
+      if (seen.has(image)) return null;
+
+      seen.add(image);
+
+      const source =
+        item.source ||
+        item.url ||
+        item.page_url ||
+        image;
+
+      return {
+        image,
+        title: item.title || item.name || "Image result",
+        source:
+          typeof source === "string" &&
+          /^https?:\/\//i.test(source)
+            ? source
+            : image,
+      };
+    })
+    .filter(Boolean);
+}
+
+/* =========================================================
+   4. SERVER SENT EVENTS PARSER
+========================================================= */
+
+function parseSSEBlock(block) {
+  if (!block || !block.trim()) return null;
+
+  let event = "message";
+  const dataLines = [];
+
+  for (const line of block.split(/\r?\n/)) {
+    if (line.startsWith(":")) continue;
+
+    if (line.startsWith("event:")) {
+      event = line.slice(6).trim();
+    }
+
+    if (line.startsWith("data:")) {
+      dataLines.push(line.slice(5).trim());
+    }
+  }
+
+  if (!dataLines.length) return null;
+
+  const rawData = dataLines.join("\n");
+
+  if (!rawData || rawData === "[DONE]") {
+    return null;
+  }
+
+  let data;
+
+  try {
+    data = JSON.parse(rawData);
+  } catch {
+    data = rawData;
+  }
+
+  return { event, data };
+}
+
+async function readSSEStream(response, onEvent) {
+  if (!response.body) {
+    throw new Error("Streaming response body is unavailable.");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+
+  let buffer = "";
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+
+      if (done) break;
+
+      buffer += decoder.decode(value, {
+        stream: true,
+      });
+
+      let match;
+
+      while ((match = /\r?\n\r?\n/.exec(buffer))) {
+        const block = buffer.slice(0, match.index);
+
+        buffer = buffer.slice(
+          match.index + match[0].length
+        );
+
+        const parsed = parseSSEBlock(block);
+
+        if (parsed) onEvent(parsed);
+      }
+    }
+
+    buffer += decoder.decode();
+
+    if (buffer.trim()) {
+      const parsed = parseSSEBlock(buffer);
+
+      if (parsed) onEvent(parsed);
+    }
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // Reader already released.
+    }
+  }
+}
+
+/* =========================================================
+   5. ICONS
+========================================================= */
+
 const Icon = {
   Close: () => (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <svg viewBox="0 0 24 24" width="16" height="16"
+      fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round">
       <path d="M6 6l12 12M18 6L6 18" />
     </svg>
   ),
+
   Menu: () => (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <svg viewBox="0 0 24 24" width="18" height="18"
+      fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round">
       <path d="M4 7h16M4 12h16M4 17h16" />
     </svg>
   ),
+
   Plus: () => (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <svg viewBox="0 0 24 24" width="14" height="14"
+      fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round">
       <path d="M12 5v14M5 12h14" />
     </svg>
   ),
+
   Pin: () => (
-    <svg viewBox="0 0 24 24" width="9" height="9" fill="currentColor">
+    <svg viewBox="0 0 24 24" width="9" height="9"
+      fill="currentColor">
       <path d="M12 2l2.5 6.5L21 9l-5 4.5L17.5 22 12 18l-5.5 4L8 13.5 3 9l6.5-.5z" />
     </svg>
   ),
+
   More: () => (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+    <svg viewBox="0 0 24 24" width="14" height="14"
+      fill="currentColor">
       <circle cx="5" cy="12" r="1.6" />
       <circle cx="12" cy="12" r="1.6" />
       <circle cx="19" cy="12" r="1.6" />
     </svg>
   ),
+
   Check: () => (
-    <svg viewBox="0 0 24 24" width="12" height="12" fill="none"
-      stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"
-      strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" width="12" height="12"
+      fill="none" stroke="currentColor" strokeWidth="2.5"
+      strokeLinecap="round" strokeLinejoin="round">
       <path d="M4 12l5 5L20 6" />
     </svg>
   ),
+
   Copy: () => (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-      strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" width="14" height="14"
+      fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round">
       <rect x="9" y="9" width="12" height="12" rx="2" />
       <path d="M5 15V5a2 2 0 0 1 2-2h10" />
     </svg>
   ),
+
   ThumbsUp: () => (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-      strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" width="14" height="14"
+      fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round">
       <path d="M7 10v10" />
       <path d="M15 5l-3 5h6l-2 10H7V10l3-5z" />
     </svg>
   ),
+
   ThumbsDown: () => (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-      strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" width="14" height="14"
+      fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round">
       <path d="M17 14V4" />
       <path d="M9 19l3-5H6l2-10h9v10l-3 5z" />
     </svg>
   ),
+
   Send: () => (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none"
-      stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"
-      strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" width="16" height="16"
+      fill="none" stroke="currentColor" strokeWidth="2.2"
+      strokeLinecap="round" strokeLinejoin="round">
       <path d="M22 2L11 13" />
       <path d="M22 2l-7 20-4-9-9-4 20-7z" />
     </svg>
   ),
+
   Stop: () => (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+    <svg viewBox="0 0 24 24" width="14" height="14"
+      fill="currentColor">
       <rect x="6" y="6" width="12" height="12" rx="2" />
     </svg>
   ),
+
   Mic: () => (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-      strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" width="14" height="14"
+      fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round">
       <rect x="9" y="3" width="6" height="12" rx="3" />
       <path d="M5 11a7 7 0 0 0 14 0" />
       <path d="M12 18v3" />
     </svg>
   ),
+
   Share: () => (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-      strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" width="14" height="14"
+      fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round">
       <circle cx="18" cy="5" r="3" />
       <circle cx="6" cy="12" r="3" />
       <circle cx="18" cy="19" r="3" />
       <path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" />
     </svg>
   ),
+
   Sun: () => (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-      strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" width="14" height="14"
+      fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round">
       <circle cx="12" cy="12" r="4" />
       <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
     </svg>
   ),
+
   Moon: () => (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-      strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" width="14" height="14"
+      fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round">
       <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
     </svg>
   ),
 };
 
 /* =========================================================
-   ANIMATED MULTI-COLOUR LOGO
-   ---------------------------------
-   Two behaviours:
-   - Idle: circular ring with 5 coloured segments flowing around it
-     (indigo, yellow, green, pink, blue). Clicking the ring does
-     nothing on its own — hover reveals the sidebar icon.
-   - Hover (or keyboard focus): ring fades, sidebar icon (☰) appears.
-     Clicking the icon toggles the sidebar.
-   ========================================================= */
+   6. ANIMATED LOGO
+========================================================= */
+
 function AnimatedLogo({ sidebarOpen, onToggleSidebar }) {
   const [hovered, setHovered] = useState(false);
 
@@ -164,7 +410,6 @@ function AnimatedLogo({ sidebarOpen, onToggleSidebar }) {
       onFocus={() => setHovered(true)}
       onBlur={() => setHovered(false)}
     >
-      {/* Ring (idle state) */}
       <svg
         className="antimate-logo-ring"
         viewBox="0 0 40 40"
@@ -173,20 +418,27 @@ function AnimatedLogo({ sidebarOpen, onToggleSidebar }) {
         aria-hidden="true"
       >
         <defs>
-          {/* Indigo → yellow → green → pink → blue → back */}
-          <linearGradient id="antimate-rainbow" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%"   stopColor="#6366f1" />
-            <stop offset="25%"  stopColor="#fbbf24" />
-            <stop offset="50%"  stopColor="#22c55e" />
-            <stop offset="75%"  stopColor="#ec4899" />
+          <linearGradient
+            id="antimate-rainbow"
+            x1="0" y1="0" x2="1" y2="1"
+          >
+            <stop offset="0%" stopColor="#6366f1" />
+            <stop offset="25%" stopColor="#fbbf24" />
+            <stop offset="50%" stopColor="#22c55e" />
+            <stop offset="75%" stopColor="#ec4899" />
             <stop offset="100%" stopColor="#3b82f6" />
           </linearGradient>
-          <linearGradient id="antimate-rainbow-2" x1="1" y1="0" x2="0" y2="1">
-            <stop offset="0%"   stopColor="#3b82f6" />
-            <stop offset="50%"  stopColor="#ec4899" />
+
+          <linearGradient
+            id="antimate-rainbow-2"
+            x1="1" y1="0" x2="0" y2="1"
+          >
+            <stop offset="0%" stopColor="#3b82f6" />
+            <stop offset="50%" stopColor="#ec4899" />
             <stop offset="100%" stopColor="#6366f1" />
           </linearGradient>
         </defs>
+
         <circle
           cx="20" cy="20" r="16"
           fill="none"
@@ -196,6 +448,7 @@ function AnimatedLogo({ sidebarOpen, onToggleSidebar }) {
           strokeDasharray="20 80"
           className="antimate-ring-seg-1"
         />
+
         <circle
           cx="20" cy="20" r="16"
           fill="none"
@@ -206,6 +459,7 @@ function AnimatedLogo({ sidebarOpen, onToggleSidebar }) {
           strokeDashoffset="50"
           className="antimate-ring-seg-2"
         />
+
         <circle
           cx="20" cy="20" r="16"
           fill="none"
@@ -219,7 +473,6 @@ function AnimatedLogo({ sidebarOpen, onToggleSidebar }) {
         />
       </svg>
 
-      {/* Sidebar icon (hover state) */}
       <button
         type="button"
         className="antimate-logo-menu"
@@ -235,250 +488,1066 @@ function AnimatedLogo({ sidebarOpen, onToggleSidebar }) {
 }
 
 /* =========================================================
-   MAIN
-   ========================================================= */
+   7. MAIN COMPONENT
+========================================================= */
+
 export default function AntimateAI() {
   const [theme, setTheme] = useState(readTheme);
   const isDark = theme === "dark";
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const [conversations, setConversations] = useState([]);
+  const [conversations, setConversations] = useState(
+    readConversations
+  );
+
   const [activeId, setActiveId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
+
   const [sending, setSending] = useState(false);
+  const [stopRequested, setStopRequested] = useState(false);
+
   const [error, setError] = useState("");
+  const [agentStatus, setAgentStatus] = useState("");
+
   const [deepThinking, setDeepThinking] = useState(false);
   const [language, setLanguage] = useState("English");
+
   const [lightbox, setLightbox] = useState(null);
   const [elapsed, setElapsed] = useState(0);
+
   const [openMenuId, setOpenMenuId] = useState(null);
   const [renamingId, setRenamingId] = useState(null);
   const [renameValue, setRenameValue] = useState("");
-  const [likedIds, setLikedIds] = useState(() => new Set());
-  const [dislikedIds, setDislikedIds] = useState(() => new Set());
+
+  const [likedIds, setLikedIds] = useState(new Set());
+  const [dislikedIds, setDislikedIds] = useState(new Set());
+
   const [micActive, setMicActive] = useState(false);
 
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
+
   const abortRef = useRef(null);
   const recognitionRef = useRef(null);
+
+  const stopRequestedRef = useRef(false);
   const startedAtRef = useRef(0);
 
-  const token = useMemo(() => {
-    if (typeof window === "undefined") return "";
-    try {
-      return window.localStorage.getItem("token") || "";
-    } catch {
-      return "";
-    }
-  }, []);
+  const conversationIdRef = useRef(activeId);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    try { window.localStorage.setItem(THEME_KEY, theme); } catch {}
+    conversationIdRef.current = activeId;
+  }, [activeId]);
+
+  /* =======================================================
+     THEME PERSISTENCE
+  ======================================================= */
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // Storage unavailable.
+    }
   }, [theme]);
 
+  /* =======================================================
+     CONVERSATION PERSISTENCE
+  ======================================================= */
+
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    try {
+      localStorage.setItem(
+        HISTORY_KEY,
+        JSON.stringify(
+          conversations.slice(0, CHAT_HISTORY_LIMIT)
+        )
+      );
+    } catch (storageError) {
+      console.warn(
+        "[ANTIMATE AI] Could not save conversations:",
+        storageError
+      );
+    }
+  }, [conversations]);
+
+  useEffect(() => {
+    if (!messages.length || !activeId) return;
+
+    const firstUserMessage = messages.find(
+      (message) => message.role === "user"
+    );
+
+    const title = (
+      firstUserMessage?.text || "New conversation"
+    )
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 56);
+
+    setConversations((previous) => {
+      const existing = previous.find(
+        (item) => item.id === activeId
+      );
+
+      const updated = {
+        id: activeId,
+        title: existing?.title || title,
+        messages,
+        updatedAt: Date.now(),
+        pinned: Boolean(existing?.pinned),
+      };
+
+      return [
+        updated,
+        ...previous.filter((item) => item.id !== activeId),
+      ]
+        .sort(
+          (a, b) =>
+            Number(Boolean(b.pinned)) -
+              Number(Boolean(a.pinned)) ||
+            (b.updatedAt || 0) - (a.updatedAt || 0)
+        )
+        .slice(0, CHAT_HISTORY_LIMIT);
+    });
+  }, [messages, activeId]);
+
+  /* =======================================================
+     RESPONSIVE SIDEBAR
+  ======================================================= */
+
+  useEffect(() => {
     const onResize = () => {
-      if (window.innerWidth < 820) setSidebarOpen(false);
+      if (window.innerWidth < 820) {
+        setSidebarOpen(false);
+      }
     };
+
     window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+
+    return () => {
+      window.removeEventListener("resize", onResize);
+    };
   }, []);
 
   useEffect(() => {
     if (!sidebarOpen) return;
-    const onClick = (e) => {
-      const aside = document.querySelector(".antimate-sidebar");
-      const trigger = document.querySelector(".antimate-logo-menu");
+
+    const onClick = (event) => {
+      const aside = document.querySelector(
+        ".antimate-sidebar"
+      );
+
+      const trigger = document.querySelector(
+        ".antimate-logo-menu"
+      );
+
       if (!aside) return;
-      if (aside.contains(e.target)) return;
-      if (trigger && trigger.contains(e.target)) return;
+      if (aside.contains(event.target)) return;
+      if (trigger?.contains(event.target)) return;
+
       setSidebarOpen(false);
     };
+
     document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
+
+    return () => {
+      document.removeEventListener("mousedown", onClick);
+    };
   }, [sidebarOpen]);
 
+  /* =======================================================
+     LIGHTBOX
+  ======================================================= */
+
   useEffect(() => {
-    if (typeof window === "undefined") return;
     document.body.style.overflow = lightbox ? "hidden" : "";
-    return () => { document.body.style.overflow = ""; };
+
+    return () => {
+      document.body.style.overflow = "";
+    };
   }, [lightbox]);
 
+  /* =======================================================
+     TEXTAREA AUTO RESIZE
+  ======================================================= */
+
   useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = Math.min(el.scrollHeight, 200) + "px";
+    const element = textareaRef.current;
+    if (!element) return;
+
+    element.style.height = "auto";
+
+    element.style.height =
+      Math.min(element.scrollHeight, 200) + "px";
   }, [draft]);
 
+  /* =======================================================
+     ELAPSED TIME
+  ======================================================= */
+
   useEffect(() => {
-    if (!sending) { setElapsed(0); return; }
+    if (!sending) {
+      setElapsed(0);
+      return;
+    }
+
     startedAtRef.current = Date.now();
-    const id = setInterval(() => {
-      setElapsed(Math.floor((Date.now() - startedAtRef.current) / 1000));
+
+    const timer = setInterval(() => {
+      setElapsed(
+        Math.floor(
+          (Date.now() - startedAtRef.current) / 1000
+        )
+      );
     }, 500);
-    return () => clearInterval(id);
+
+    return () => clearInterval(timer);
   }, [sending]);
 
+  /* =======================================================
+     SCROLL MANAGEMENT
+  ======================================================= */
+
   useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
-    if (nearBottom) el.scrollTop = el.scrollHeight;
+    const element = scrollRef.current;
+    if (!element) return;
+
+    const nearBottom =
+      element.scrollHeight -
+        element.scrollTop -
+        element.clientHeight <
+      160;
+
+    if (nearBottom) {
+      element.scrollTop = element.scrollHeight;
+    }
   }, [messages]);
 
+  /* =======================================================
+     CLEANUP
+  ======================================================= */
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // Recognition may already be stopped.
+      }
+    };
+  }, []);
+
+  /* =======================================================
+     MESSAGE UPDATE HELPER
+  ======================================================= */
+
+  const updateAssistantMessage = useCallback(
+    (messageId, updates) => {
+      setMessages((previous) =>
+        previous.map((message) =>
+          message.id === messageId
+            ? { ...message, ...updates }
+            : message
+        )
+      );
+    },
+    []
+  );
+
+  /* =======================================================
+     VOICE INPUT
+  ======================================================= */
+
   const toggleMic = useCallback(() => {
-    if (typeof window === "undefined") return;
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { setError("Voice input is not available in this browser."); return; }
+    const SR =
+      window.SpeechRecognition ||
+      window.webkitSpeechRecognition;
+
+    if (!SR) {
+      setError(
+        "Voice input is not available in this browser."
+      );
+      return;
+    }
+
     if (micActive && recognitionRef.current) {
-      try { recognitionRef.current.stop(); } catch {}
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // Already stopped.
+      }
+
       setMicActive(false);
       return;
     }
-    const rec = new SR();
-    rec.continuous = false;
-    rec.interimResults = true;
-    rec.lang = language === "Kinyarwanda" ? "rw-RW" : "en-US";
-    rec.onresult = (event) => {
-      let t = "";
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        t += event.results[i][0].transcript;
+
+    const recognition = new SR();
+
+    recognition.continuous = false;
+    recognition.interimResults = true;
+
+    recognition.lang =
+      language === "Kinyarwanda" ? "rw-RW" : "en-US";
+
+    recognition.onresult = (event) => {
+      let transcript = "";
+
+      for (
+        let i = event.resultIndex;
+        i < event.results.length;
+        i++
+      ) {
+        transcript += event.results[i][0].transcript;
       }
-      setDraft((prev) => (prev ? prev + " " : "") + t.trim());
+
+      setDraft((previous) =>
+        (previous ? previous + " " : "") +
+        transcript.trim()
+      );
     };
-    rec.onerror = () => setMicActive(false);
-    rec.onend = () => setMicActive(false);
-    recognitionRef.current = rec;
-    try { rec.start(); setMicActive(true); } catch { setError("Could not start voice input."); }
-  }, [micActive, language]);
 
-  const send = useCallback(async () => {
-    const text = draft.trim();
-    if (!text || sending) return;
-    setError("");
-    setDraft("");
-    setSending(true);
-    setMessages((prev) => [
-      ...prev,
-      { id: `u-${Date.now()}`, role: "user", text, createdAt: new Date().toISOString() },
-      { id: `a-${Date.now()}`, role: "assistant", text: "", createdAt: new Date().toISOString(), pending: true },
-    ]);
+    recognition.onerror = () => setMicActive(false);
+    recognition.onend = () => setMicActive(false);
 
-    const controller = new AbortController();
-    abortRef.current = controller;
+    recognitionRef.current = recognition;
 
     try {
-      const res = await fetch(`${API_URL}/api/chat`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          message: text,
-          deep_thinking: deepThinking,
-          language,
-          memory_key: activeId || undefined,
-        }),
-        signal: controller.signal,
-      });
-      if (!res.ok || !res.body) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.message || `Request failed (${res.status})`);
-      }
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        setMessages((prev) => {
-          const next = [...prev];
-          const last = next[next.length - 1];
-          if (last && last.role === "assistant") {
-            next[next.length - 1] = { ...last, text: buffer };
-          }
-          return next;
-        });
-      }
-      setMessages((prev) => {
-        const next = [...prev];
-        const last = next[next.length - 1];
-        if (last && last.role === "assistant") {
-          next[next.length - 1] = { ...last, pending: false, createdAt: new Date().toISOString() };
-        }
-        return next;
-      });
-    } catch (err) {
-      if (err.name === "AbortError") {
-        setMessages((prev) => {
-          const next = [...prev];
-          const last = next[next.length - 1];
-          if (last && last.role === "assistant") {
-            next[next.length - 1] = { ...last, pending: false, text: last.text || "Generation stopped." };
-          }
-          return next;
-        });
-      } else {
-        setError(err.message || "Something went wrong.");
-        setMessages((prev) => {
-          const next = [...prev];
-          const last = next[next.length - 1];
-          if (last && last.role === "assistant" && !last.text) next.pop();
-          return next;
-        });
-      }
-    } finally {
-      setSending(false);
-      abortRef.current = null;
+      recognition.start();
+      setMicActive(true);
+    } catch {
+      setError("Could not start voice input.");
     }
-  }, [draft, sending, activeId, token, deepThinking, language]);
+  }, [micActive, language]);
 
-  const stop = useCallback(() => abortRef.current?.abort(), []);
+  /* =======================================================
+     CONVERSATION MANAGEMENT
+  ======================================================= */
 
   const newChat = useCallback(() => {
-    setActiveId(null); setMessages([]); setDraft(""); setError("");
-    if (typeof window !== "undefined" && window.innerWidth < 820) setSidebarOpen(false);
-  }, []);
+    if (sending) return;
 
-  const openConversation = useCallback((id) => {
+    const id = createId();
+
     setActiveId(id);
-    if (typeof window !== "undefined" && window.innerWidth < 820) setSidebarOpen(false);
-  }, []);
+    conversationIdRef.current = id;
+
+    setMessages([]);
+    setDraft("");
+    setError("");
+    setAgentStatus("");
+
+    setStopRequested(false);
+    stopRequestedRef.current = false;
+
+    setOpenMenuId(null);
+
+    if (window.innerWidth < 820) {
+      setSidebarOpen(false);
+    }
+
+    textareaRef.current?.focus();
+  }, [sending]);
+
+  const openConversation = useCallback(
+    (conversation) => {
+      if (sending || !conversation) return;
+
+      setActiveId(conversation.id);
+      conversationIdRef.current = conversation.id;
+
+      setMessages(
+        Array.isArray(conversation.messages)
+          ? conversation.messages
+          : []
+      );
+
+      setDraft("");
+      setError("");
+      setAgentStatus("");
+
+      setOpenMenuId(null);
+
+      if (window.innerWidth < 820) {
+        setSidebarOpen(false);
+      }
+    },
+    [sending]
+  );
+
+  const togglePin = useCallback(
+    (id) => {
+      if (sending) return;
+
+      setConversations((previous) =>
+        previous
+          .map((item) =>
+            item.id === id
+              ? { ...item, pinned: !item.pinned }
+              : item
+          )
+          .sort(
+            (a, b) =>
+              Number(Boolean(b.pinned)) -
+                Number(Boolean(a.pinned)) ||
+              (b.updatedAt || 0) - (a.updatedAt || 0)
+          )
+      );
+
+      setOpenMenuId(null);
+    },
+    [sending]
+  );
+
+  const deleteConversation = useCallback(
+    (id) => {
+      if (sending) return;
+
+      if (
+        !window.confirm(
+          "Delete this conversation from this browser?"
+        )
+      ) {
+        return;
+      }
+
+      setConversations((previous) =>
+        previous.filter((item) => item.id !== id)
+      );
+
+      setOpenMenuId(null);
+
+      if (activeId === id) {
+        const newId = createId();
+
+        setActiveId(newId);
+        conversationIdRef.current = newId;
+
+        setMessages([]);
+        setDraft("");
+        setError("");
+      }
+    },
+    [sending, activeId]
+  );
+
+  const saveRename = useCallback(
+    (id) => {
+      const title = renameValue.trim().slice(0, 80);
+
+      if (!title) return;
+
+      setConversations((previous) =>
+        previous.map((item) =>
+          item.id === id
+            ? { ...item, title }
+            : item
+        )
+      );
+
+      setRenamingId(null);
+      setRenameValue("");
+    },
+    [renameValue]
+  );
+
+  /* =======================================================
+     REACTIONS
+  ======================================================= */
 
   const toggleLike = useCallback((id) => {
-    setLikedIds((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
-    setDislikedIds((prev) => { if (!prev.has(id)) return prev; const n = new Set(prev); n.delete(id); return n; });
+    setLikedIds((previous) => {
+      const next = new Set(previous);
+
+      next.has(id) ? next.delete(id) : next.add(id);
+
+      return next;
+    });
+
+    setDislikedIds((previous) => {
+      const next = new Set(previous);
+      next.delete(id);
+      return next;
+    });
   }, []);
+
   const toggleDislike = useCallback((id) => {
-    setDislikedIds((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
-    setLikedIds((prev) => { if (!prev.has(id)) return prev; const n = new Set(prev); n.delete(id); return n; });
+    setDislikedIds((previous) => {
+      const next = new Set(previous);
+
+      next.has(id) ? next.delete(id) : next.add(id);
+
+      return next;
+    });
+
+    setLikedIds((previous) => {
+      const next = new Set(previous);
+      next.delete(id);
+      return next;
+    });
   }, []);
 
   const copyMessage = useCallback(async (text) => {
-    try { await navigator.clipboard.writeText(text); } catch {}
+    try {
+      await navigator.clipboard.writeText(text || "");
+    } catch {
+      setError("Could not copy the message.");
+    }
   }, []);
 
+  /* =======================================================
+     8. SEND MESSAGE — ORIGINAL BACKEND CONTRACT
+  ======================================================= */
+
+  const send = useCallback(async () => {
+    const cleanText = draft.trim();
+
+    if (!cleanText || sending) return;
+
+    const token = getToken();
+
+    if (!token) {
+      setError(
+        language === "Kinyarwanda"
+          ? "Ugomba kubanza kwinjira muri konti."
+          : "Please sign in before sending a message."
+      );
+      return;
+    }
+
+    if (cleanText.length > MAX_MESSAGE_LENGTH) {
+      setError(
+        "Message exceeds the maximum allowed length."
+      );
+      return;
+    }
+
+    let currentConversationId =
+      conversationIdRef.current;
+
+    if (!currentConversationId) {
+      currentConversationId = createId();
+
+      conversationIdRef.current =
+        currentConversationId;
+
+      setActiveId(currentConversationId);
+    }
+
+    /* Build conversation history in backend format. */
+
+    const history = messages
+      .filter((item) => item.text)
+      .map((item) => ({
+        role: item.role,
+        content: item.text,
+      }));
+
+    const userMessage = {
+      id: createId(),
+      role: "user",
+      text: cleanText,
+      createdAt: new Date().toISOString(),
+    };
+
+    const assistantMessageId = createId();
+
+    const assistantMessage = {
+      id: assistantMessageId,
+      role: "assistant",
+      text: "",
+      images: [],
+      reasoning: null,
+      toolView: null,
+      status: "thinking",
+      pending: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    setMessages((previous) => [
+      ...previous,
+      userMessage,
+      assistantMessage,
+    ]);
+
+    setDraft("");
+    setError("");
+
+    setSending(true);
+    setStopRequested(false);
+
+    stopRequestedRef.current = false;
+
+    setAgentStatus("thinking");
+
+    const controller = new AbortController();
+
+    abortRef.current = controller;
+
+    let streamCompleted = false;
+    let streamStopped = false;
+    let streamError = null;
+
+    try {
+      const response = await fetch(CHAT_STREAM_URL, {
+        method: "POST",
+
+        headers: getAuthHeaders(),
+
+        signal: controller.signal,
+
+        body: JSON.stringify({
+          message: cleanText,
+          history,
+          language:
+            language === "Kinyarwanda" ? "rw" : "en",
+          conversation_id: currentConversationId,
+          thinking_enabled: deepThinking,
+        }),
+      });
+
+      if (!response.ok) {
+        const data = await response.json().catch(
+          () => ({})
+        );
+
+        const requestError = new Error(
+          getErrorMessage(
+            data,
+            `ANTIMATE request failed (${response.status}).`
+          )
+        );
+
+        requestError.status = response.status;
+
+        throw requestError;
+      }
+
+      const contentType =
+        response.headers.get("content-type") || "";
+
+      if (!contentType.includes("text/event-stream")) {
+        const data = await response.json().catch(
+          () => ({})
+        );
+
+        throw new Error(
+          getErrorMessage(
+            data,
+            "Backend did not return an SSE stream."
+          )
+        );
+      }
+
+      /* =================================================
+         PROCESS BACKEND SSE EVENTS
+      ================================================= */
+
+      await readSSEStream(
+        response,
+        ({ event, data }) => {
+          if (!data || typeof data !== "object") return;
+
+          switch (event) {
+            /* -------------------------------------------
+               META
+            ------------------------------------------- */
+
+            case "meta": {
+              if (data.conversation_id) {
+                conversationIdRef.current =
+                  data.conversation_id;
+
+                setActiveId(data.conversation_id);
+              }
+
+              setAgentStatus("thinking");
+
+              break;
+            }
+
+            /* -------------------------------------------
+               STATUS
+            ------------------------------------------- */
+
+            case "status": {
+              const status = formatStatus(
+                data.status || data.message
+              );
+
+              setAgentStatus(status);
+
+              updateAssistantMessage(
+                assistantMessageId,
+                { status }
+              );
+
+              break;
+            }
+
+            /* -------------------------------------------
+               UPDATE
+            ------------------------------------------- */
+
+            case "update": {
+              const updates = {
+                status: formatStatus(
+                  data.agent_status || "generating"
+                ),
+              };
+
+              if (typeof data.answer === "string") {
+                updates.text = data.answer;
+              }
+
+              if (data.tool_view !== undefined) {
+                updates.toolView = data.tool_view;
+              }
+
+              const incomingImages =
+                data.images ??
+                data.image_results ??
+                data.gallery ??
+                data.tool_result?.results ??
+                data.tool_results?.images;
+
+              if (incomingImages !== undefined) {
+                updates.images =
+                  normalizeImages(incomingImages);
+              }
+
+              updateAssistantMessage(
+                assistantMessageId,
+                updates
+              );
+
+              setAgentStatus(
+                updates.status || "generating"
+              );
+
+              if (data.conversation_id) {
+                conversationIdRef.current =
+                  data.conversation_id;
+
+                setActiveId(data.conversation_id);
+              }
+
+              break;
+            }
+
+            /* -------------------------------------------
+               COMPLETE
+            ------------------------------------------- */
+
+            case "complete": {
+              streamCompleted = true;
+
+              const answer = String(
+                data.answer ||
+                data.answer_rw ||
+                data.answer_kinyarwanda ||
+                data.answer_english ||
+                ""
+              ).trim();
+
+              const finalImages =
+                data.images ??
+                data.image_results ??
+                data.gallery ??
+                data.tool_result?.results ??
+                [];
+
+              updateAssistantMessage(
+                assistantMessageId,
+                {
+                  text: answer,
+
+                  images: normalizeImages(finalImages),
+
+                  reasoning:
+                    data.reasoning_summary || null,
+
+                  toolView:
+                    data.tool_view || null,
+
+                  status: "completed",
+
+                  pending: false,
+
+                  processingMode:
+                    data.processing_mode || null,
+
+                  createdAt: new Date().toISOString(),
+                }
+              );
+
+              if (data.conversation_id) {
+                conversationIdRef.current =
+                  data.conversation_id;
+
+                setActiveId(data.conversation_id);
+              }
+
+              setAgentStatus("completed");
+
+              break;
+            }
+
+            /* -------------------------------------------
+               ERROR
+            ------------------------------------------- */
+
+            case "error": {
+              streamError = new Error(
+                getErrorMessage(
+                  data,
+                  "ANTIMATE AI encountered an error."
+                )
+              );
+
+              break;
+            }
+
+            /* -------------------------------------------
+               STOPPED
+            ------------------------------------------- */
+
+            case "stopped": {
+              streamStopped = true;
+
+              updateAssistantMessage(
+                assistantMessageId,
+                {
+                  status: "stopped",
+                  pending: false,
+                }
+              );
+
+              setAgentStatus("stopped");
+
+              break;
+            }
+
+            default:
+              break;
+          }
+        }
+      );
+
+      if (streamError) {
+        throw streamError;
+      }
+
+      if (
+        streamStopped ||
+        stopRequestedRef.current
+      ) {
+        updateAssistantMessage(
+          assistantMessageId,
+          {
+            status: "stopped",
+            pending: false,
+          }
+        );
+
+        setAgentStatus("stopped");
+      } else if (!streamCompleted) {
+        throw new Error(
+          "ANTIMATE stream ended without a complete event."
+        );
+      }
+
+      if (streamCompleted) {
+        updateAssistantMessage(
+          assistantMessageId,
+          {
+            pending: false,
+            status: "completed",
+          }
+        );
+      }
+    } catch (requestError) {
+      if (requestError.name === "AbortError") {
+        if (stopRequestedRef.current) {
+          updateAssistantMessage(
+            assistantMessageId,
+            {
+              status: "stopped",
+              pending: false,
+            }
+          );
+
+          setAgentStatus("stopped");
+        }
+      } else {
+        console.error(
+          "[ANTIMATE AI] Frontend stream error:",
+          requestError
+        );
+
+        setError(
+          requestError.status === 401
+            ? "Ugomba kubanza kwinjira muri konti."
+            : requestError.message ||
+              "Habaye ikibazo mu guhuza na ANTIMATE AI."
+        );
+
+        updateAssistantMessage(
+          assistantMessageId,
+          {
+            status: "failed",
+            pending: false,
+          }
+        );
+
+        setAgentStatus("failed");
+      }
+    } finally {
+      setSending(false);
+      setStopRequested(false);
+
+      stopRequestedRef.current = false;
+
+      abortRef.current = null;
+
+      textareaRef.current?.focus();
+    }
+  }, [
+    draft,
+    sending,
+    messages,
+    deepThinking,
+    language,
+    updateAssistantMessage,
+  ]);
+
+  /* =======================================================
+     9. STOP GENERATION — BACKEND STOP ENDPOINT
+  ======================================================= */
+
+  const stop = useCallback(async () => {
+    if (
+      !sending ||
+      stopRequestedRef.current
+    ) {
+      return;
+    }
+
+    const conversationId =
+      conversationIdRef.current;
+
+    if (!conversationId) return;
+
+    stopRequestedRef.current = true;
+
+    setStopRequested(true);
+    setAgentStatus("stopping");
+
+    try {
+      const response = await fetch(CHAT_STOP_URL, {
+        method: "POST",
+
+        headers: {
+          "Content-Type": "application/json",
+
+          ...(getToken()
+            ? {
+                Authorization: `Bearer ${getToken()}`,
+              }
+            : {}),
+        },
+
+        body: JSON.stringify({
+          conversation_id: conversationId,
+        }),
+      });
+
+      const data = await response.json().catch(
+        () => ({})
+      );
+
+      if (!response.ok || data.success === false) {
+        throw new Error(
+          getErrorMessage(
+            data,
+            "Unable to stop generation."
+          )
+        );
+      }
+
+      setAgentStatus(
+        data.status === "no_active_request"
+          ? "completed"
+          : "stopping"
+      );
+    } catch (stopError) {
+      console.error(
+        "[ANTIMATE AI] Stop request failed:",
+        stopError
+      );
+
+      stopRequestedRef.current = false;
+
+      setStopRequested(false);
+
+      setError(
+        stopError.message ||
+          "Ntibyashobotse guhagarika generation."
+      );
+    }
+  }, [sending]);
+
+  /* =======================================================
+     10. FORM SUBMISSION
+  ======================================================= */
+
+  const handleKeyDown = (event) => {
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
+      event.preventDefault();
+      send();
+    }
+  };
+
   const hasMessages = messages.length > 0;
-  const activeConversation = conversations.find((c) => c.id === activeId) || null;
+
+  const activeConversation =
+    conversations.find(
+      (conversation) => conversation.id === activeId
+    ) || null;
+
+  /* =======================================================
+     11. RENDER
+  ======================================================= */
 
   return (
-    <div className={`antimate-app ${isDark ? "dark" : "light"}`}>
+    <div
+      className={`antimate-app ${
+        isDark ? "dark" : "light"
+      }`}
+    >
+      {/* TOPBAR */}
+
       <div className="antimate-topbar">
         <div className="antimate-topbar-left">
           <div className="antimate-logo-wrap">
             <AnimatedLogo
               sidebarOpen={sidebarOpen}
-              onToggleSidebar={() => setSidebarOpen((v) => !v)}
+              onToggleSidebar={() =>
+                setSidebarOpen((value) => !value)
+              }
             />
-            <span className="antimate-logo-text">ANTIMATE</span>
+
+            <span className="antimate-logo-text">
+              ANTIMATE
+            </span>
           </div>
         </div>
 
@@ -494,143 +1563,292 @@ export default function AntimateAI() {
           <button
             type="button"
             className="antimate-ghost-btn"
-            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-            onClick={() => setTheme(isDark ? "light" : "dark")}
+            aria-label={
+              isDark
+                ? "Switch to light mode"
+                : "Switch to dark mode"
+            }
+            onClick={() =>
+              setTheme(isDark ? "light" : "dark")
+            }
           >
             {isDark ? <Icon.Sun /> : <Icon.Moon />}
           </button>
-          <button type="button" className="antimate-ghost-btn antimate-share" aria-label="Share conversation">
+
+          <button
+            type="button"
+            className="antimate-ghost-btn antimate-share"
+            aria-label="Share conversation"
+            onClick={() => {
+              const text = messages
+                .map(
+                  (message) =>
+                    `${message.role}: ${message.text || ""}`
+                )
+                .join("\n\n");
+
+              if (text) {
+                navigator.clipboard
+                  .writeText(text)
+                  .catch(() =>
+                    setError("Could not copy conversation.")
+                  );
+              }
+            }}
+          >
             <Icon.Share />
             <span>Share</span>
           </button>
         </div>
       </div>
 
+      {/* BODY */}
+
       <div className="antimate-body">
+        {/* SIDEBAR */}
+
         <aside
-          className={`antimate-sidebar ${sidebarOpen ? "open" : "closed"}`}
+          className={`antimate-sidebar ${
+            sidebarOpen ? "open" : "closed"
+          }`}
           aria-hidden={!sidebarOpen}
         >
-          <button type="button" className="antimate-new-chat" onClick={newChat} disabled={sending}>
+          <button
+            type="button"
+            className="antimate-new-chat"
+            onClick={newChat}
+            disabled={sending}
+          >
             <Icon.Plus />
             New chat
           </button>
 
           <div className="antimate-convo-list">
             {conversations.length === 0 ? (
-              <div className="antimate-convo-empty">No conversations yet</div>
+              <div className="antimate-convo-empty">
+                No conversations yet
+              </div>
             ) : (
-              conversations.map((c) => (
-                <div key={c.id} className={`antimate-convo-row ${c.id === activeId ? "active" : ""}`}>
-                  {renamingId === c.id ? (
-                    <form
-                      className="antimate-rename"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        setConversations((prev) =>
-                          prev.map((x) => x.id === c.id ? { ...x, title: renameValue || x.title } : x)
-                        );
-                        setRenamingId(null);
-                        setRenameValue("");
-                      }}
-                    >
-                      <input
-                        autoFocus
-                        value={renameValue}
-                        onChange={(e) => setRenameValue(e.target.value)}
-                        onBlur={() => setRenamingId(null)}
-                      />
-                      <button type="submit" aria-label="Confirm"><Icon.Check /></button>
-                    </form>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        className="antimate-convo-item"
-                        onClick={() => openConversation(c.id)}
-                        disabled={sending}
+              [...conversations]
+                .sort(
+                  (a, b) =>
+                    Number(Boolean(b.pinned)) -
+                      Number(Boolean(a.pinned)) ||
+                    (b.updatedAt || 0) -
+                      (a.updatedAt || 0)
+                )
+                .map((conversation) => (
+                  <div
+                    key={conversation.id}
+                    className={`antimate-convo-row ${
+                      conversation.id === activeId
+                        ? "active"
+                        : ""
+                    }`}
+                  >
+                    {renamingId === conversation.id ? (
+                      <form
+                        className="antimate-rename"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          saveRename(conversation.id);
+                        }}
                       >
-                        {c.pinned && <span className="antimate-pin"><Icon.Pin /></span>}
-                        <span className="antimate-convo-title">{c.title?.slice(0, 26)}</span>
-                      </button>
-                      <div className="antimate-convo-menu-wrap">
+                        <input
+                          autoFocus
+                          value={renameValue}
+                          maxLength={80}
+                          onChange={(event) =>
+                            setRenameValue(
+                              event.target.value
+                            )
+                          }
+                          onKeyDown={(event) => {
+                            if (event.key === "Escape") {
+                              setRenamingId(null);
+                            }
+                          }}
+                        />
+
+                        <button
+                          type="submit"
+                          aria-label="Confirm"
+                        >
+                          <Icon.Check />
+                        </button>
+                      </form>
+                    ) : (
+                      <>
                         <button
                           type="button"
-                          className="antimate-convo-menu-btn"
-                          onClick={() => setOpenMenuId((v) => (v === c.id ? null : c.id))}
+                          className="antimate-convo-item"
+                          onClick={() =>
+                            openConversation(conversation)
+                          }
+                          disabled={sending}
+                          title={conversation.title}
                         >
-                          <Icon.More />
+                          {conversation.pinned && (
+                            <span className="antimate-pin">
+                              <Icon.Pin />
+                            </span>
+                          )}
+
+                          <span className="antimate-convo-title">
+                            {conversation.title?.slice(0, 56)}
+                          </span>
                         </button>
-                        {openMenuId === c.id && (
-                          <div className="antimate-convo-menu" role="menu">
-                            <button onClick={() => { setRenamingId(c.id); setRenameValue(c.title); setOpenMenuId(null); }}>
-                              Rename
-                            </button>
-                            <button onClick={() => {
-                              setConversations((prev) =>
-                                prev.map((x) => x.id === c.id ? { ...x, pinned: !x.pinned } : x)
-                              );
-                              setOpenMenuId(null);
-                            }}>
-                              {c.pinned ? "Unpin" : "Pin"}
-                            </button>
-                            <button className="danger" onClick={() => {
-                              setConversations((prev) => prev.filter((x) => x.id !== c.id));
-                              if (activeId === c.id) newChat();
-                              setOpenMenuId(null);
-                            }}>
-                              Delete
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </>
-                  )}
-                </div>
-              ))
+
+                        <div className="antimate-convo-menu-wrap">
+                          <button
+                            type="button"
+                            className="antimate-convo-menu-btn"
+                            onClick={() =>
+                              setOpenMenuId((value) =>
+                                value === conversation.id
+                                  ? null
+                                  : conversation.id
+                              )
+                            }
+                            disabled={sending}
+                            aria-label="Conversation options"
+                          >
+                            <Icon.More />
+                          </button>
+
+                          {openMenuId === conversation.id && (
+                            <div
+                              className="antimate-convo-menu"
+                              role="menu"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRenamingId(conversation.id);
+                                  setRenameValue(
+                                    conversation.title || ""
+                                  );
+                                  setOpenMenuId(null);
+                                }}
+                              >
+                                Rename
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  togglePin(conversation.id)
+                                }
+                              >
+                                {conversation.pinned
+                                  ? "Unpin"
+                                  : "Pin"}
+                              </button>
+
+                              <button
+                                type="button"
+                                className="danger"
+                                onClick={() =>
+                                  deleteConversation(
+                                    conversation.id
+                                  )
+                                }
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                ))
             )}
           </div>
 
           <div className="antimate-sidebar-foot">
             <div className="antimate-user">
-              <div className="antimate-user-avatar">A</div>
-              <span className="antimate-user-label">Guest</span>
+              <div className="antimate-user-avatar">
+                {getToken() ? "U" : "G"}
+              </div>
+
+              <span className="antimate-user-label">
+                {getToken() ? "Account" : "Guest"}
+              </span>
             </div>
           </div>
         </aside>
 
+        {/* MAIN */}
+
         <main className="antimate-main">
-          <div className="antimate-scroll" ref={scrollRef}>
+          <div
+            className="antimate-scroll"
+            ref={scrollRef}
+          >
             {!hasMessages ? (
               <div className="antimate-welcome">
-                <h1 className="antimate-welcome-title">Hello, I'm ANTIMATE</h1>
+                <h1 className="antimate-welcome-title">
+                  Hello, I'm ANTIMATE
+                </h1>
+
                 <p className="antimate-welcome-sub">
-                  Ask me anything. I can search the web, find images, read pages, calculate and more.
+                  Ask me anything. I can search the web,
+                  find images, read pages, calculate and more.
                 </p>
               </div>
             ) : (
               <div className="antimate-stream">
-                {messages.map((m) => (
+                {messages.map((message) => (
                   <Turn
-                    key={m.id}
-                    message={m}
+                    key={message.id}
+                    message={message}
                     elapsed={elapsed}
-                    liked={likedIds.has(m.id)}
-                    disliked={dislikedIds.has(m.id)}
-                    onLike={() => toggleLike(m.id)}
-                    onDislike={() => toggleDislike(m.id)}
-                    onCopy={() => copyMessage(m.text)}
+                    liked={likedIds.has(message.id)}
+                    disliked={dislikedIds.has(message.id)}
+                    onLike={() => toggleLike(message.id)}
+                    onDislike={() =>
+                      toggleDislike(message.id)
+                    }
+                    onCopy={() =>
+                      copyMessage(message.text)
+                    }
+                    onImageClick={(image) =>
+                      setLightbox(image)
+                    }
                   />
                 ))}
               </div>
             )}
           </div>
 
+          {/* COMPOSER */}
+
           <div className="antimate-composer-wrap">
             {error && (
-              <div className="antimate-error" role="alert">
+              <div
+                className="antimate-error"
+                role="alert"
+              >
                 <span>{error}</span>
-                <button type="button" onClick={() => setError("")}><Icon.Close /></button>
+
+                <button
+                  type="button"
+                  onClick={() => setError("")}
+                  aria-label="Dismiss error"
+                >
+                  <Icon.Close />
+                </button>
+              </div>
+            )}
+
+            {sending && (
+              <div className="antimate-inline-status">
+                <span className="antimate-dot" />
+
+                {stopRequested
+                  ? "Stopping generation..."
+                  : `${formatStatus(agentStatus) || "ANTIMATE is working"} · ${elapsed}s`}
               </div>
             )}
 
@@ -638,23 +1856,29 @@ export default function AntimateAI() {
               <textarea
                 ref={textareaRef}
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    send();
-                  }
-                }}
-                placeholder="Message ANTIMATE…"
+                onChange={(event) =>
+                  setDraft(event.target.value)
+                }
+                onKeyDown={handleKeyDown}
+                placeholder={
+                  language === "Kinyarwanda"
+                    ? "Andika ubutumwa..."
+                    : "Message ANTIMATE…"
+                }
                 rows={1}
+                maxLength={MAX_MESSAGE_LENGTH}
                 disabled={sending}
               />
 
               <div className="antimate-composer-row">
                 <button
                   type="button"
-                  className={`antimate-chip ${deepThinking ? "on" : ""}`}
-                  onClick={() => setDeepThinking((v) => !v)}
+                  className={`antimate-chip ${
+                    deepThinking ? "on" : ""
+                  }`}
+                  onClick={() =>
+                    setDeepThinking((value) => !value)
+                  }
                   disabled={sending}
                   aria-pressed={deepThinking}
                 >
@@ -663,7 +1887,9 @@ export default function AntimateAI() {
 
                 <button
                   type="button"
-                  className={`antimate-ghost-btn antimate-mic ${micActive ? "listening" : ""}`}
+                  className={`antimate-ghost-btn antimate-mic ${
+                    micActive ? "listening" : ""
+                  }`}
                   onClick={toggleMic}
                   aria-pressed={micActive}
                   aria-label="Voice input"
@@ -673,34 +1899,58 @@ export default function AntimateAI() {
                 </button>
 
                 <div className="antimate-composer-meta">
-                  {sending && <span className="antimate-inline-status">Thinking · {elapsed}s</span>}
+                  <span className="antimate-character-count">
+                    {draft.length}/{MAX_MESSAGE_LENGTH}
+                  </span>
+
                   <select
                     className="antimate-select"
                     value={language}
-                    onChange={(e) => setLanguage(e.target.value)}
+                    onChange={(event) =>
+                      setLanguage(event.target.value)
+                    }
                     disabled={sending}
                   >
                     <option value="English">English</option>
-                    <option value="Kinyarwanda">Kinyarwanda</option>
+                    <option value="Kinyarwanda">
+                      Kinyarwanda
+                    </option>
                   </select>
                 </div>
 
                 {sending ? (
-                  <button type="button" className="antimate-send antimate-stop" onClick={stop} aria-label="Stop">
+                  <button
+                    type="button"
+                    className="antimate-send antimate-stop"
+                    onClick={stop}
+                    disabled={stopRequested}
+                    aria-label="Stop generation"
+                  >
                     <Icon.Stop />
                   </button>
                 ) : (
-                  <button type="button" className="antimate-send" onClick={send} disabled={!draft.trim()} aria-label="Send">
+                  <button
+                    type="button"
+                    className="antimate-send"
+                    onClick={send}
+                    disabled={!draft.trim()}
+                    aria-label="Send"
+                  >
                     <Icon.Send />
                   </button>
                 )}
               </div>
             </div>
 
-            <div className="antimate-hint">ANTIMATE can make mistakes. Verify important information.</div>
+            <div className="antimate-hint">
+              ANTIMATE can make mistakes. Verify important
+              information.
+            </div>
           </div>
         </main>
       </div>
+
+      {/* IMAGE LIGHTBOX */}
 
       {lightbox && (
         <div
@@ -713,11 +1963,21 @@ export default function AntimateAI() {
             type="button"
             className="antimate-image-lightbox-close"
             aria-label="Close image"
-            onClick={(e) => { e.stopPropagation(); setLightbox(null); }}
+            onClick={(event) => {
+              event.stopPropagation();
+              setLightbox(null);
+            }}
           >
             ×
           </button>
-          <img src={lightbox} alt="" onClick={(e) => e.stopPropagation()} />
+
+          <img
+            src={lightbox}
+            alt=""
+            onClick={(event) =>
+              event.stopPropagation()
+            }
+          />
         </div>
       )}
     </div>
@@ -725,64 +1985,166 @@ export default function AntimateAI() {
 }
 
 /* =========================================================
-   TURN
-   ========================================================= */
-function Turn({ message, elapsed, liked, disliked, onLike, onDislike, onCopy }) {
+   12. TURN COMPONENT
+========================================================= */
+
+function Turn({
+  message,
+  elapsed,
+  liked,
+  disliked,
+  onLike,
+  onDislike,
+  onCopy,
+  onImageClick,
+}) {
   if (message.role === "user") {
     return (
       <div className="antimate-turn user">
         <div className="antimate-user-row">
-          <p className="antimate-user-text">{message.text}</p>
+          <p className="antimate-user-text">
+            {message.text}
+          </p>
         </div>
       </div>
     );
   }
+
   return (
     <div className="antimate-turn assistant">
       <div className="antimate-answer">
-        {message.pending && !message.text && (
+        {/* STATUS */}
+
+        {message.pending && (
           <div className="antimate-answer-meta">
             <span className="antimate-answer-status">
               <span className="antimate-dot" />
-              Analyzing
-              {elapsed > 0 && <span className="antimate-elapsed">· {elapsed}s</span>}
+
+              {formatStatus(message.status) || "Analyzing"}
+
+              {elapsed > 0 && (
+                <span className="antimate-elapsed">
+                  · {elapsed}s
+                </span>
+              )}
             </span>
           </div>
         )}
 
+        {/* ANSWER */}
+
         {message.text && (
           <div className="antimate-assistant-text">
-            <span className="antimate-text-segment">{message.text}</span>
-            {message.pending && <span className="antimate-caret" />}
+            <span className="antimate-text-segment">
+              {message.text}
+            </span>
+
+            {message.pending && (
+              <span className="antimate-caret" />
+            )}
           </div>
         )}
+
+        {/* IMAGES */}
+
+        {message.images?.length > 0 && (
+          <div className="antimate-image-gallery">
+            {message.images.map((image, index) => (
+              <a
+                key={`${message.id}-image-${index}`}
+                className="antimate-image-item"
+                href={image.source}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={image.title}
+                onClick={(event) => {
+                  event.preventDefault();
+                  onImageClick(image.image);
+                }}
+              >
+                <img
+                  src={image.image}
+                  alt={image.title}
+                  loading="lazy"
+                  onError={(event) => {
+                    event.currentTarget.classList.add(
+                      "image-load-failed"
+                    );
+                  }}
+                />
+
+                <span className="antimate-image-title">
+                  {image.title}
+                </span>
+              </a>
+            ))}
+          </div>
+        )}
+
+        {/* ANSWER FOOTER */}
 
         <div className="antimate-answer-footer">
           <div className="antimate-tool-left">
             {message.reasoning ? (
               <details className="antimate-tool-text">
-                <summary>Reasoning</summary>
+                <summary>Thinking summary</summary>
                 <pre>{message.reasoning}</pre>
               </details>
-            ) : (
+            ) : null}
+
+            {message.toolView ? (
               <details className="antimate-tool-text antimate-details">
                 <summary>Tool activity</summary>
-                <p>No tools were executed for this response.</p>
+                <pre>
+                  {typeof message.toolView === "string"
+                    ? message.toolView
+                    : JSON.stringify(
+                        message.toolView,
+                        null,
+                        2
+                      )}
+                </pre>
               </details>
-            )}
+            ) : null}
           </div>
 
-          <div className="antimate-answer-actions">
-            <button type="button" className="antimate-ghost-btn" aria-label="Copy" onClick={onCopy}>
-              <Icon.Copy />
-            </button>
-            <button type="button" className={`antimate-ghost-btn ${liked ? "liked" : ""}`} aria-label="Like" onClick={onLike}>
-              <Icon.ThumbsUp />
-            </button>
-            <button type="button" className={`antimate-ghost-btn ${disliked ? "liked" : ""}`} aria-label="Dislike" onClick={onDislike}>
-              <Icon.ThumbsDown />
-            </button>
-          </div>
+          {!message.pending &&
+            (message.text || message.images?.length > 0) && (
+              <div className="antimate-answer-actions">
+                <button
+                  type="button"
+                  className="antimate-ghost-btn"
+                  aria-label="Copy"
+                  onClick={onCopy}
+                >
+                  <Icon.Copy />
+                </button>
+
+                <button
+                  type="button"
+                  className={`antimate-ghost-btn ${
+                    liked ? "liked" : ""
+                  }`}
+                  aria-label="Like"
+                  aria-pressed={liked}
+                  onClick={onLike}
+                >
+                  <Icon.ThumbsUp />
+                </button>
+
+                <button
+                  type="button"
+                  className={`antimate-ghost-btn ${
+                    disliked ? "liked" : ""
+                  }`}
+                  aria-label="Dislike"
+                  aria-pressed={disliked}
+                  onClick={onDislike}
+                >
+                  <Icon.ThumbsDown />
+                </button>
+              </div>
+            )}
         </div>
       </div>
     </div>

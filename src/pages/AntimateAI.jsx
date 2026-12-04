@@ -1189,333 +1189,326 @@ const handleSignOut = useCallback(() => {
      8. SEND MESSAGE — ORIGINAL BACKEND CONTRACT
   ======================================================= */
 
-  const send = useCallback(async () => {
-    const cleanText = draft.trim();
+const send = useCallback(async () => {
+  const cleanText = draft.trim();
 
-    if (!cleanText || sending) return;
+  if (!cleanText || sending) return;
 
-    const token = getToken();
+  // Guest users are allowed to send messages.
+  // Authentication is optional.
+  if (cleanText.length > MAX_MESSAGE_LENGTH) {
+    setError("Message exceeds the maximum allowed length.");
+    return;
+  }
 
-    if (!token) {
-      setError(
-        language === "Kinyarwanda"
-          ? "Ugomba kubanza kwinjira muri konti."
-          : "Please sign in before sending a message."
+  let currentConversationId = conversationIdRef.current;
+
+  if (!currentConversationId) {
+    currentConversationId = createId();
+    conversationIdRef.current = currentConversationId;
+    setActiveId(currentConversationId);
+  }
+
+  const history = messages
+    .filter((item) => item.text)
+    .map((item) => ({
+      role: item.role,
+      content: item.text,
+    }));
+
+  const userMessage = {
+    id: createId(),
+    role: "user",
+    text: cleanText,
+    createdAt: new Date().toISOString(),
+  };
+
+  const assistantMessageId = createId();
+
+  const assistantMessage = {
+    id: assistantMessageId,
+    role: "assistant",
+    text: "",
+    images: [],
+    reasoning: null,
+    toolView: null,
+    status: "thinking",
+    pending: true,
+    createdAt: new Date().toISOString(),
+  };
+
+  setMessages((previous) => [
+    ...previous,
+    userMessage,
+    assistantMessage,
+  ]);
+
+  setDraft("");
+  setError("");
+
+  setSending(true);
+  setStopRequested(false);
+
+  stopRequestedRef.current = false;
+  setAgentStatus("thinking");
+
+  const controller = new AbortController();
+  abortRef.current = controller;
+
+  let streamCompleted = false;
+  let streamStopped = false;
+  let streamError = null;
+
+  try {
+    const response = await fetch(CHAT_STREAM_URL, {
+      method: "POST",
+      headers: getAuthHeaders(),
+      signal: controller.signal,
+      body: JSON.stringify({
+        message: cleanText,
+        history,
+        language: language === "Kinyarwanda" ? "rw" : "en",
+        conversation_id: currentConversationId,
+        thinking_enabled: deepThinking,
+      }),
+    });
+
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+
+      const requestError = new Error(
+        getErrorMessage(
+          data,
+          `ANTIMATE request failed (${response.status}).`
+        )
       );
-      return;
+
+      requestError.status = response.status;
+      throw requestError;
     }
 
-    if (cleanText.length > MAX_MESSAGE_LENGTH) {
-      setError("Message exceeds the maximum allowed length.");
-      return;
+    const contentType =
+      response.headers.get("content-type") || "";
+
+    if (!contentType.includes("text/event-stream")) {
+      const data = await response.json().catch(() => ({}));
+
+      throw new Error(
+        getErrorMessage(
+          data,
+          "Backend did not return an SSE stream."
+        )
+      );
     }
 
-    let currentConversationId = conversationIdRef.current;
+    await readSSEStream(response, ({ event, data }) => {
+      if (!data || typeof data !== "object") return;
 
-    if (!currentConversationId) {
-      currentConversationId = createId();
-      conversationIdRef.current = currentConversationId;
-      setActiveId(currentConversationId);
-    }
-
-    const history = messages
-      .filter((item) => item.text)
-      .map((item) => ({
-        role: item.role,
-        content: item.text,
-      }));
-
-    const userMessage = {
-      id: createId(),
-      role: "user",
-      text: cleanText,
-      createdAt: new Date().toISOString(),
-    };
-
-    const assistantMessageId = createId();
-
-    const assistantMessage = {
-      id: assistantMessageId,
-      role: "assistant",
-      text: "",
-      images: [],
-      reasoning: null,
-      toolView: null,
-      status: "thinking",
-      pending: true,
-      createdAt: new Date().toISOString(),
-    };
-
-    setMessages((previous) => [
-      ...previous,
-      userMessage,
-      assistantMessage,
-    ]);
-
-    setDraft("");
-    setError("");
-
-    setSending(true);
-    setStopRequested(false);
-
-    stopRequestedRef.current = false;
-    setAgentStatus("thinking");
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    let streamCompleted = false;
-    let streamStopped = false;
-    let streamError = null;
-
-    try {
-      const response = await fetch(CHAT_STREAM_URL, {
-        method: "POST",
-        headers: getAuthHeaders(),
-        signal: controller.signal,
-        body: JSON.stringify({
-          message: cleanText,
-          history,
-          language: language === "Kinyarwanda" ? "rw" : "en",
-          conversation_id: currentConversationId,
-          thinking_enabled: deepThinking,
-        }),
-      });
-
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-
-        const requestError = new Error(
-          getErrorMessage(
-            data,
-            `ANTIMATE request failed (${response.status}).`
-          )
-        );
-
-        requestError.status = response.status;
-        throw requestError;
-      }
-
-      const contentType =
-        response.headers.get("content-type") || "";
-
-      if (!contentType.includes("text/event-stream")) {
-        const data = await response.json().catch(() => ({}));
-
-        throw new Error(
-          getErrorMessage(
-            data,
-            "Backend did not return an SSE stream."
-          )
-        );
-      }
-
-      await readSSEStream(response, ({ event, data }) => {
-        if (!data || typeof data !== "object") return;
-
-        switch (event) {
-          case "meta": {
-            if (data.conversation_id) {
-              conversationIdRef.current = data.conversation_id;
-              setActiveId(data.conversation_id);
-            }
-
-            setAgentStatus("thinking");
-            break;
+      switch (event) {
+        case "meta": {
+          if (data.conversation_id) {
+            conversationIdRef.current = data.conversation_id;
+            setActiveId(data.conversation_id);
           }
 
-          case "status": {
-            const status = formatStatus(
-              data.status || data.message
-            );
-
-            setAgentStatus(status);
-
-            updateAssistantMessage(assistantMessageId, {
-              status,
-            });
-
-            break;
-          }
-
-          case "update": {
-            const updates = {
-              status: formatStatus(
-                data.agent_status || "generating"
-              ),
-            };
-
-            if (typeof data.answer === "string") {
-              updates.text = data.answer;
-            }
-
-            if (data.reasoning_summary !== undefined) {
-              updates.reasoning = data.reasoning_summary;
-            }
-
-            if (data.tool_view !== undefined) {
-              updates.toolView = data.tool_view;
-            }
-
-            const incomingImages =
-              data.images ??
-              data.image_results ??
-              data.gallery ??
-              data.tool_result?.results ??
-              data.tool_results?.images;
-
-            if (incomingImages !== undefined) {
-              updates.images = normalizeImages(incomingImages);
-            }
-
-            updateAssistantMessage(assistantMessageId, updates);
-
-            setAgentStatus(updates.status || "generating");
-
-            if (data.conversation_id) {
-              conversationIdRef.current = data.conversation_id;
-              setActiveId(data.conversation_id);
-            }
-
-            break;
-          }
-
-          case "complete": {
-            streamCompleted = true;
-
-            const answer = String(
-              data.answer ||
-              data.answer_rw ||
-              data.answer_kinyarwanda ||
-              data.answer_english ||
-              ""
-            ).trim();
-
-            const finalImages =
-              data.images ??
-              data.image_results ??
-              data.gallery ??
-              data.tool_result?.results ??
-              [];
-
-            updateAssistantMessage(assistantMessageId, {
-              text: answer,
-              images: normalizeImages(finalImages),
-              reasoning:
-                data.reasoning_summary ??
-                data.reasoning ??
-                null,
-              toolView: data.tool_view || null,
-              status: "completed",
-              pending: false,
-              processingMode: data.processing_mode || null,
-              createdAt: new Date().toISOString(),
-            });
-
-            if (data.conversation_id) {
-              conversationIdRef.current = data.conversation_id;
-              setActiveId(data.conversation_id);
-            }
-
-            setAgentStatus("completed");
-            break;
-          }
-
-          case "error": {
-            streamError = new Error(
-              getErrorMessage(
-                data,
-                "ANTIMATE AI encountered an error."
-              )
-            );
-            break;
-          }
-
-          case "stopped": {
-            streamStopped = true;
-
-            updateAssistantMessage(assistantMessageId, {
-              status: "stopped",
-              pending: false,
-            });
-
-            setAgentStatus("stopped");
-            break;
-          }
-
-          default:
-            break;
+          setAgentStatus("thinking");
+          break;
         }
-      });
 
-      if (streamError) throw streamError;
+        case "status": {
+          const status = formatStatus(
+            data.status || data.message
+          );
 
-      if (streamStopped || stopRequestedRef.current) {
-        updateAssistantMessage(assistantMessageId, {
-          status: "stopped",
-          pending: false,
-        });
+          setAgentStatus(status);
 
-        setAgentStatus("stopped");
-      } else if (!streamCompleted) {
-        throw new Error(
-          "ANTIMATE stream ended without a complete event."
-        );
-      }
+          updateAssistantMessage(assistantMessageId, {
+            status,
+          });
 
-      if (streamCompleted) {
-        updateAssistantMessage(assistantMessageId, {
-          pending: false,
-          status: "completed",
-        });
-      }
-    } catch (requestError) {
-      if (requestError.name === "AbortError") {
-        if (stopRequestedRef.current) {
+          break;
+        }
+
+        case "update": {
+          const updates = {
+            status: formatStatus(
+              data.agent_status || "generating"
+            ),
+          };
+
+          if (typeof data.answer === "string") {
+            updates.text = data.answer;
+          }
+
+          if (data.reasoning_summary !== undefined) {
+            updates.reasoning = data.reasoning_summary;
+          }
+
+          if (data.tool_view !== undefined) {
+            updates.toolView = data.tool_view;
+          }
+
+          const incomingImages =
+            data.images ??
+            data.image_results ??
+            data.gallery ??
+            data.tool_result?.results ??
+            data.tool_results?.images;
+
+          if (incomingImages !== undefined) {
+            updates.images = normalizeImages(incomingImages);
+          }
+
+          updateAssistantMessage(assistantMessageId, updates);
+
+          setAgentStatus(updates.status || "generating");
+
+          if (data.conversation_id) {
+            conversationIdRef.current = data.conversation_id;
+            setActiveId(data.conversation_id);
+          }
+
+          break;
+        }
+
+        case "complete": {
+          streamCompleted = true;
+
+          const answer = String(
+            data.answer ||
+            data.answer_rw ||
+            data.answer_kinyarwanda ||
+            data.answer_english ||
+            ""
+          ).trim();
+
+          const finalImages =
+            data.images ??
+            data.image_results ??
+            data.gallery ??
+            data.tool_result?.results ??
+            [];
+
+          updateAssistantMessage(assistantMessageId, {
+            text: answer,
+            images: normalizeImages(finalImages),
+            reasoning:
+              data.reasoning_summary ??
+              data.reasoning ??
+              null,
+            toolView: data.tool_view || null,
+            status: "completed",
+            pending: false,
+            processingMode: data.processing_mode || null,
+            createdAt: new Date().toISOString(),
+          });
+
+          if (data.conversation_id) {
+            conversationIdRef.current = data.conversation_id;
+            setActiveId(data.conversation_id);
+          }
+
+          setAgentStatus("completed");
+          break;
+        }
+
+        case "error": {
+          streamError = new Error(
+            getErrorMessage(
+              data,
+              "ANTIMATE AI encountered an error."
+            )
+          );
+          break;
+        }
+
+        case "stopped": {
+          streamStopped = true;
+
           updateAssistantMessage(assistantMessageId, {
             status: "stopped",
             pending: false,
           });
 
           setAgentStatus("stopped");
+          break;
         }
-      } else {
-        console.error(
-          "[ANTIMATE AI] Frontend stream error:",
-          requestError
-        );
 
-        setError(
-          requestError.status === 401
-            ? "Ugomba kubanza kwinjira muri konti."
-            : requestError.message ||
-              "Habaye ikibazo mu guhuza na ANTIMATE AI."
-        );
+        default:
+          break;
+      }
+    });
 
+    if (streamError) throw streamError;
+
+    if (streamStopped || stopRequestedRef.current) {
+      updateAssistantMessage(assistantMessageId, {
+        status: "stopped",
+        pending: false,
+      });
+
+      setAgentStatus("stopped");
+    } else if (!streamCompleted) {
+      throw new Error(
+        "ANTIMATE stream ended without a complete event."
+      );
+    }
+
+    if (streamCompleted) {
+      updateAssistantMessage(assistantMessageId, {
+        pending: false,
+        status: "completed",
+      });
+    }
+  } catch (requestError) {
+    if (requestError.name === "AbortError") {
+      if (stopRequestedRef.current) {
         updateAssistantMessage(assistantMessageId, {
-          status: "failed",
+          status: "stopped",
           pending: false,
         });
 
-        setAgentStatus("failed");
+        setAgentStatus("stopped");
       }
-    } finally {
-      setSending(false);
-      setStopRequested(false);
+    } else {
+      console.error(
+        "[ANTIMATE AI] Frontend stream error:",
+        requestError
+      );
 
-      stopRequestedRef.current = false;
-      abortRef.current = null;
+      setError(
+        requestError.status === 401 ||
+        requestError.status === 403
+          ? "The server requires authentication for this request. Guest access must be enabled on the backend."
+          : requestError.message ||
+            "Habaye ikibazo mu guhuza na ANTIMATE AI."
+      );
 
-      textareaRef.current?.focus();
+      updateAssistantMessage(assistantMessageId, {
+        status: "failed",
+        pending: false,
+      });
+
+      setAgentStatus("failed");
     }
-  }, [
-    draft,
-    sending,
-    messages,
-    deepThinking,
-    language,
-    updateAssistantMessage,
-  ]);
+  } finally {
+    setSending(false);
+    setStopRequested(false);
+
+    stopRequestedRef.current = false;
+    abortRef.current = null;
+
+    textareaRef.current?.focus();
+  }
+}, [
+  draft,
+  sending,
+  messages,
+  deepThinking,
+  language,
+  updateAssistantMessage,
+]);
+
 
   /* =======================================================
      9. STOP GENERATION — ORIGINAL BACKEND ENDPOINT

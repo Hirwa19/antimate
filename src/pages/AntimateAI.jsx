@@ -455,46 +455,11 @@ function AnimatedLogo({ sidebarOpen, onToggleSidebar }) {
       onFocus={() => setHovered(true)}
       onBlur={() => setHovered(false)}
     >
-      <svg className="antimate-logo-ring"
-        viewBox="0 0 40 40" width="34" height="34"
-        aria-hidden="true">
-        <defs>
-          <linearGradient id="antimate-rainbow"
-            x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#6366f1" />
-            <stop offset="25%" stopColor="#fbbf24" />
-            <stop offset="50%" stopColor="#22c55e" />
-            <stop offset="75%" stopColor="#ec4899" />
-            <stop offset="100%" stopColor="#3b82f6" />
-          </linearGradient>
-
-          <linearGradient id="antimate-rainbow-2"
-            x1="1" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#3b82f6" />
-            <stop offset="50%" stopColor="#ec4899" />
-            <stop offset="100%" stopColor="#6366f1" />
-          </linearGradient>
-        </defs>
-
-        <circle cx="20" cy="20" r="16"
-          fill="none" stroke="url(#antimate-rainbow)"
-          strokeWidth="3" strokeLinecap="round"
-          strokeDasharray="20 80"
-          className="antimate-ring-seg-1" />
-
-        <circle cx="20" cy="20" r="16"
-          fill="none" stroke="url(#antimate-rainbow-2)"
-          strokeWidth="3" strokeLinecap="round"
-          strokeDasharray="20 80" strokeDashoffset="50"
-          className="antimate-ring-seg-2" />
-
-        <circle cx="20" cy="20" r="16"
-          fill="none" stroke="url(#antimate-rainbow)"
-          strokeWidth="2" strokeLinecap="round"
-          opacity="0.55" strokeDasharray="6 94"
-          strokeDashoffset="25"
-          className="antimate-ring-seg-3" />
-      </svg>
+      <img
+  src="/antimate-solution-symbol.png"
+  alt="ANTIMATE"
+  className="antimate-logo-image"
+/>
 
       <button
         type="button"

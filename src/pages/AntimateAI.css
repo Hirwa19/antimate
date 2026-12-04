@@ -2061,3 +2061,9 @@ body,
   border: none !important;
   box-shadow: none !important;
 }
+.antimate-logo-image {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  display: block;
+}

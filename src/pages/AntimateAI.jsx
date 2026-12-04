@@ -1743,19 +1743,20 @@ export default function AntimateAI() {
               <div className="antimate-stream">
                 {messages.map((message) => (
                   <Turn
-                    key={message.id}
-                    message={message}
-                    elapsed={elapsed}
-                    liked={likedIds.has(message.id)}
-                    disliked={dislikedIds.has(message.id)}
-                    speaking={speakingId === message.id}
-                    onSpeak={() => toggleSpeech(message)}
-                    onEdit={() => editUserMessage(message)}
-                    onLike={() => toggleLike(message.id)}
-                    onDislike={() => toggleDislike(message.id)}
-                    onCopy={() => copyMessage(message.text)}
-                    onImageClick={(image) => setLightbox(image)}
-                  />
+  key={message.id}
+  message={message}
+  language={language}
+  elapsed={elapsed}
+  liked={likedIds.has(message.id)}
+  disliked={dislikedIds.has(message.id)}
+  speaking={speakingId === message.id}
+  onSpeak={() => toggleSpeech(message)}
+  onEdit={() => editUserMessage(message)}
+  onLike={() => toggleLike(message.id)}
+  onDislike={() => toggleDislike(message.id)}
+  onCopy={() => copyMessage(message.text)}
+  onImageClick={(image) => setLightbox(image)}
+/>
                 ))}
               </div>
             )}
@@ -1935,6 +1936,7 @@ export default function AntimateAI() {
 
 function Turn({
   message,
+  language,
   elapsed,
   liked,
   disliked,
@@ -2096,30 +2098,29 @@ function Turn({
               (message.text || message.images?.length > 0) && (
                 <div className="antimate-answer-actions">
 
-                  {message.text && (
-                    <button
-                      type="button"
-                      className={`antimate-ghost-btn ${
-                        speaking ? "speaking" : ""
-                      }`}
-                      aria-label={
-                        speaking
-                          ? "Stop speaking"
-                          : "Read response aloud"
-                      }
-                      title={
-                        speaking
-                          ? "Stop speaking"
-                          : "Read response aloud"
-                      }
-                      onClick={onSpeak}
-                    >
-                      {speaking
-                        ? <Icon.VolumeOff />
-                        : <Icon.Volume />}
-                    </button>
-                  )}
-
+                 {message.text && language === "English" && (
+  <button
+    type="button"
+    className={`antimate-ghost-btn ${
+      speaking ? "speaking" : ""
+    }`}
+    aria-label={
+      speaking
+        ? "Stop speaking"
+        : "Read response aloud"
+    }
+    title={
+      speaking
+        ? "Stop speaking"
+        : "Read response aloud"
+    }
+    onClick={onSpeak}
+  >
+    {speaking
+      ? <Icon.VolumeOff />
+      : <Icon.Volume />}
+  </button>
+)}
                   <button
                     type="button"
                     className="antimate-ghost-btn"

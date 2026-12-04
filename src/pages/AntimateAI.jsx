@@ -711,31 +711,7 @@ const profileMenuRef = useRef(null);
     }
   }, []);
 
-  const handleSignOut = useCallback(() => {
-    setProfileMenuOpen(false);
 
-    try {
-      localStorage.removeItem("token");
-      sessionStorage.removeItem("token");
-    } catch (storageError) {
-      console.warn(
-        "[ANTIMATE AI] Could not clear authentication token:",
-        storageError
-      );
-    }
-
-    stopSpeech();
-
-    try {
-      recognitionRef.current?.stop();
-    } catch {
-      // Recognition may already be stopped.
-    }
-
-    abortRef.current?.abort();
-
-    window.location.assign("/login");
-  }, [stopSpeech]);
   
   /* =======================================================
      LIGHTBOX
@@ -801,17 +777,47 @@ const profileMenuRef = useRef(null);
   }, [messages]);
 
   /* =======================================================
-     SPEECH STOP
-  ======================================================= */
+   SPEECH STOP
+======================================================= */
 
-  const stopSpeech = useCallback(() => {
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
+const stopSpeech = useCallback(() => {
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
 
-    speechRef.current = null;
-    setSpeakingId(null);
-  }, []);
+  speechRef.current = null;
+  setSpeakingId(null);
+}, []);
+
+/* =======================================================
+   SIGN OUT
+======================================================= */
+
+const handleSignOut = useCallback(() => {
+  setProfileMenuOpen(false);
+
+  try {
+    localStorage.removeItem("token");
+    sessionStorage.removeItem("token");
+  } catch (storageError) {
+    console.warn(
+      "[ANTIMATE AI] Could not clear authentication token:",
+      storageError
+    );
+  }
+
+  stopSpeech();
+
+  try {
+    recognitionRef.current?.stop();
+  } catch {
+    // Recognition may already be stopped.
+  }
+
+  abortRef.current?.abort();
+
+  window.location.assign("/login");
+}, [stopSpeech]);
 
   /* =======================================================
      CLEANUP

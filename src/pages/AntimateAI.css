@@ -2042,3 +2042,13 @@ body,
     min-height: 0;
   }
 }
+/* Remove the outline around the chat input while typing */
+.chat-input,
+.chat-input:focus,
+.chat-input:focus-visible,
+.chat-input textarea,
+.chat-input textarea:focus,
+.chat-input textarea:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
